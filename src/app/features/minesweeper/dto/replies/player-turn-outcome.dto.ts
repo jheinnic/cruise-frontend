@@ -29,7 +29,7 @@ export class PlayerTurnOutcomeDto
       safeCellsLeft: number
    )
    {
-      this.currentTurnId = currentTurnId;
+      this.afterTurnId = afterTurnId;
       this.nextTurnId = nextTurnId;
       this.playerStatus = playerStatus;
       this.cellsRevealed = cellsRevealed;

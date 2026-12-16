@@ -17,7 +17,7 @@ import * as fromMinesweeper from './store/reducers/minesweeper.reducer';
   imports: [
     SharedModule,
     MinesweeperRoutingModule,
-    StoreModule.forFeature('minesweeper', fromMinesweeper.reducer),
+    StoreModule.forFeature('minesweeper', fromMinesweeper.reducer, { initialState: fromMinesweeper.initialState }),
     EffectsModule.forFeature([MinesweeperEffects])
   ]
 })

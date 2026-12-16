@@ -8,33 +8,117 @@ export interface SetupOptions
   readonly mineCount: number;
 }
 
+export enum BoardCellType {
+  COVERED,
+  BOMB_MARKER,
+  KNOWN_SAFE,
+  LATEST_SAFE,
+  GAME_OVER_SAFE,
+  GAME_OVER_BOMB
+}
+
+export enum BombOutcomeType {
+  CORRECT_FIND,
+  WRONG_MARKER,
+  MISSED_BOMB,
+  DETONATED,
+}
+
 export interface CellCoordinates {
   readonly xCell: number;
   readonly yCell: number;
 }
 
-export interface CellIndex {
-  readonly id: number;
+export interface SafeCell { 
+  readonly adjacentBombCount: number;
 }
 
-// export type CellLocation = CellCoordinates | CellIndex;
-
-export interface GameBoardCell extends CellCoordinates, Partial<CellIndex>
+export interface CoveredCell extends CellCoordinates
 {
-  readonly content: number;
+  readonly type: BoardCellType.COVERED;
 }
+
+export interface BombMarkerCell extends CellCoordinates
+{
+  readonly type: BoardCellType.BOMB_MARKER;
+  readonly isMarkedSuspect: true
+}
+
+export interface KnownSafeCell extends CellCoordinates, SafeCell
+{
+  readonly type: BoardCellType.KNOWN_SAFE;
+}
+
+export interface LatestSafeCell extends CellCoordinates, SafeCell
+{
+  readonly type: BoardCellType.LATEST_SAFE;
+  readonly thisMove: boolean
+}
+
+export interface GameOverSafeCell extends CellCoordinates, SafeCell
+{
+  readonly type: BoardCellType.GAME_OVER_SAFE;
+}
+
+export interface GameOverBombCell extends CellCoordinates
+{
+  readonly type: BoardCellType.GAME_OVER_BOMB;
+  readonly isMarkedSuspect: boolean
+  readonly bombOutcome: BombOutcomeType
+}
+
+
+export type GameBoardCell = 
+  CoveredCell |
+  BombMarkerCell |
+  KnownSafeCell |
+  LatestSafeCell |
+  GameOverSafeCell |
+  GameOverBombCell;
 
 export interface GameBoardState
 {
   readonly boardContent: ReadonlyArray<GameBoardCell>;
   readonly safeCellsLeft: number;
+  // readonly latestMove?: CellCoordinates;
 }
+
+export enum GameDisplayType
+{
+  BLANK,
+  ONLINE,
+  OFFLINE
+}
+
+export interface BlankGameDisplay
+{
+  readonly type: GameDisplayType.BLANK;
+}
+
+export interface OnlineGameDisplay
+{
+  readonly type: GameDisplayType.ONLINE;
+  readonly options: SetupOptions;
+}
+
+export interface OfflineGameDisplay
+{
+  readonly type: GameDisplayType.OFFLINE;
+  readonly options: SetupOptions;
+  readonly isLastOutcome: boolean;
+}
+
+export type GameDisplay =
+  BlankGameDisplay |
+  OnlineGameDisplay |
+  OfflineGameDisplay;
 
 export enum InteractionStateType
 {
-  INACTIVE,
-  THINKING,
-  WAITING,
+  CONFIGURING_GAME,
+  TAKING_NEXT_TURN,
+  WAITING_FOR_SERVER,
+  OBSERVING_OUTCOME
 }
 
 export enum PendingOperationType
@@ -47,19 +131,19 @@ export enum PendingOperationType
 
 export interface InactiveInteractionState
 {
-  readonly type: InteractionStateType.INACTIVE;
-  readonly previousGame?: GameOutcome;
+  readonly type: InteractionStateType.CONFIGURING_GAME;
+  // readonly previousGame?: GameOutcome;
 }
 
 export interface ThinkingInteractionState
 {
-  readonly type: InteractionStateType.THINKING;
+  readonly type: InteractionStateType.TAKING_NEXT_TURN;
   readonly nextTurnId: number;
 }
 
 export interface WaitingInteractionState
 {
-  readonly type: InteractionStateType.WAITING;
+  readonly type: InteractionStateType.WAITING_FOR_SERVER;
   readonly expectedTurnId: number;
   readonly operationType: PendingOperationType;
 }
