@@ -13,7 +13,7 @@ export enum MinesweeperActionTypes
   ReceiveGameContinues = '[Minesweeper] Process move outcome or start of game',
   ReceiveGameConcluded = '[Minesweeper] Process final game event',
   // ShowRevealedCells = '[Minesweeper] Process newly revealed cells',
-  // ReportPlayerWins = '[Minesweeper] Process game win result',
+  ReportPlayerWins = '[Minesweeper] Process game win result',
 }
 
 export class SetXSize implements Action
@@ -72,6 +72,13 @@ export class ReceiveGameConcluded implements Action
   constructor(public readonly payload: TurnOutcome) { }
 }
 
+export class ReportPlayerWins implements Action
+{
+  public readonly type = MinesweeperActionTypes.ReportPlayerWins;
+
+  constructor() { }
+}
+
 export type MinesweeperActions =
   SetXSize
   | SetYSize
@@ -81,5 +88,6 @@ export type MinesweeperActions =
   | SendAbortGame
   | ReceiveGameContinues
   | ReceiveGameConcluded
+  | ReportPlayerWins
   ;
 
