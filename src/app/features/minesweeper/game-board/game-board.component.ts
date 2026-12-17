@@ -4,7 +4,7 @@ import {Store} from '@ngrx/store';
 
 import {State, allSelectors as fromStore} from '../store/reducers/minesweeper.reducer.js';
 import {SendNextMove} from '../store/actions/minesweeper.actions.js';
-import {GameBoardCell, GameProgress} from '../store/models/minesweeper.models.js';
+import {BoardCellType, GameBoardCell, GameProgress} from '../store/models/minesweeper.models.js';
 // import * as util from 'util';
 
 @Component({
@@ -136,16 +136,27 @@ export class GameBoardComponent implements OnInit, OnDestroy
   //   console.log('Revealing icon for: cellX -> ', cellX, 'cellY -> ', cellY, ' = ', cellIndex, ' -> ', cellValue);
   public cellIcon(gameBoardCell: GameBoardCell) {
     console.log(`Revealing ${JSON.stringify(gameBoardCell)}`);
-    const cellValue = gameBoardCell.content;
 
-    if (cellValue === -1) {
-      return '/assets/tiles/unk.png';
-    } else if (cellValue === 0) {
-      return '/assets/tiles/blank.png';
-    } else if (cellValue === 9) {
-      return '/assets/tiles/boom.png';
-    } else {
-      return `/assets/tiles/0${cellValue}.png`;
+    switch(gameBoardCell.type) {
+      case BoardCellType.COVERED: {
+        return '/assets/tiles/blank.png'
+      }
+      case BoardCellType.KNOWN_SAFE:
+      case BoardCellType.LATEST_SAFE:
+      case BoardCellType.GAME_OVER_SAFE: {
+        const cellValue = gameBoardCell.adjacentBombCount;
+        
+        return `/assets/tiles/0${cellValue}.png`;
+      }
+      case BoardCellType.BOMB_MARKER: {
+        return '/assets/tiles/boom.png';
+      }
+      case BoardCellType.GAME_OVER_BOMB: {
+        return '/assets/tiles/boom.png';
+      }
+      default: {
+        return '/assets/tiles/unk.png';
+      }
     }
   }
 }

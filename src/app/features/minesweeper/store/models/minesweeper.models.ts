@@ -90,34 +90,35 @@ export enum GameDisplayType
   OFFLINE
 }
 
-export interface BlankGameDisplayType
+export interface BlankGameDisplay
 {
   readonly type: GameDisplayType.BLANK;
 }
 
-export interface OnlineGameDisplayType
+export interface OnlineGameDisplay
 {
   readonly type: GameDisplayType.ONLINE;
   readonly options: SetupOptions;
 }
 
-export interface OfflineGameDisplayType
+export interface OfflineGameDisplay
 {
   readonly type: GameDisplayType.OFFLINE;
   readonly options: SetupOptions;
   readonly isLastOutcome: boolean;
 }
 
-export type GameDisplayType =
-  BlankGameDisplayType |
-  OnlineGameDisplayType |
-  OfflineGameDisplayType;
+export type GameDisplay =
+  BlankGameDisplay |
+  OnlineGameDisplay |
+  OfflineGameDisplay;
 
 export enum InteractionStateType
 {
-  INACTIVE,
-  THINKING,
-  WAITING,
+  CONFIGURING_GAME,
+  TAKING_NEXT_TURN,
+  WAITING_FOR_SERVER,
+  OBSERVING_OUTCOME
 }
 
 export enum PendingOperationType
@@ -130,19 +131,19 @@ export enum PendingOperationType
 
 export interface InactiveInteractionState
 {
-  readonly type: InteractionStateType.INACTIVE;
+  readonly type: InteractionStateType.CONFIGURING_GAME;
   // readonly previousGame?: GameOutcome;
 }
 
 export interface ThinkingInteractionState
 {
-  readonly type: InteractionStateType.THINKING;
+  readonly type: InteractionStateType.TAKING_NEXT_TURN;
   readonly nextTurnId: number;
 }
 
 export interface WaitingInteractionState
 {
-  readonly type: InteractionStateType.WAITING;
+  readonly type: InteractionStateType.WAITING_FOR_SERVER;
   readonly expectedTurnId: number;
   readonly operationType: PendingOperationType;
 }
