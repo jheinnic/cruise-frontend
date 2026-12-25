@@ -2,7 +2,7 @@ import { Component, OnInit } from '@angular/core';
 import { Store } from '@ngrx/store';
 import {Observable} from 'rxjs';
 import * as uuid from 'uuid';
-import * as chance from 'chance';
+import chance from 'chance';
 
 import * as fromStore from './store/contacts.reducer';
 import {AddContact, DeleteContact} from './store';
