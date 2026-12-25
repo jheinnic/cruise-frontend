@@ -19,6 +19,7 @@ import {LayoutModule} from '@angular/cdk/layout';
 
 import {SiegeDashboardComponent} from './siege-dashboard/siege-dashboard.component';
 import {NavbarTemplateDirective} from './navbar/navbar-template.directive';
+import {ObserveSizeDirective} from './layout/observe-size.directive';
 import {SlotContentDirective} from './slots/slot-content.directive';
 import {DialogTemplateDirective} from './slots/dialog-template.directive';
 
@@ -47,6 +48,7 @@ import {DialogTemplateDirective} from './slots/dialog-template.directive';
     SlotContentDirective,
     NavbarTemplateDirective,
     DialogTemplateDirective,
+    ObserveSizeDirective
   ],
   exports: [
     CommonModule,
@@ -66,6 +68,7 @@ import {DialogTemplateDirective} from './slots/dialog-template.directive';
     SlotContentDirective,
     NavbarTemplateDirective,
     DialogTemplateDirective,
+    ObserveSizeDirective
   ]
 })
 export class SharedModule {

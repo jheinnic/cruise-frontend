@@ -12,7 +12,9 @@
   </ng-template>
   <cai-create-game-form *ngIf="! (gameInProgress|async)"></cai-create-game-form>
   <cai-status-panel></cai-status-panel>
-  <cai-game-board></cai-game-board>
+  <div class="board-area" caiObserveSize (widthChange)="boardAreaWidth = $event">
+    <cai-game-board [availableWidth]="boardAreaWidth"></cai-game-board>
+  </div>
   <cai-play-again-options></cai-play-again-options>
 </ng-container>
   <!--
