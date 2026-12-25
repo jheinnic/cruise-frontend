@@ -1,0 +1,69 @@
+import {Injectable} from '@angular/core';
+import {Actions, Effect, ofType} from '@ngrx/effects';
+<<<<<<< Updated upstream
+import {SendBeginGame, SendAbortGame, MinesweeperActions, MinesweeperActionTypes} from '../store/actions/minesweeper.actions';
+=======
+import {BeginNewGame, EndCurrentGame, MinesweeperActions, MinesweeperActionTypes} from '../store/minesweeper.actions';
+>>>>>>> Stashed changes
+import {merge, Observable, ObservableInput, Subject} from 'rxjs';
+import {Store} from '@ngrx/store';
+import {State} from '../store/reducers/minesweeper.reducer';
+import {switchMap, takeUntil} from 'rxjs/operators';
+
+@Injectable()
+export class GameServerClient {
+
+  public constructor(
+    private readonly store: Store<State>,
+    private readonly actions: Actions<MinesweeperActions>) {
+
+  }
+
+  private ingress: Subject<MinesweeperActions> = new Subject<MinesweeperActions>();
+
+  @Effect({dispatch: true})
+  public readonly commandTap: Observable<MinesweeperActions> =
+    this.actions.pipe(
+<<<<<<< Updated upstream
+      ofType(MinesweeperActionTypes.SendBeginGame),
+      switchMap(
+        (_action: SendBeginGame, _index: number): ObservableInput<MinesweeperActions> => {
+=======
+      ofType(MinesweeperActionTypes.BeginNewGame),
+      switchMap(
+        (_action: BeginNewGame, _index: number): ObservableInput<MinesweeperActions> => {
+>>>>>>> Stashed changes
+          return this.ingress.asObservable().pipe(
+            takeUntil(
+              merge(
+                this.actions.pipe(
+<<<<<<< Updated upstream
+                  ofType(MinesweeperActionTypes.ReceiveGameConcluded)
+=======
+                  ofType(MinesweeperActionTypes.ReportPlayerLoses)
+>>>>>>> Stashed changes
+                ),
+                this.actions.pipe(
+                  ofType(MinesweeperActionTypes.ReportPlayerWins)
+                ),
+                this.actions.pipe(
+<<<<<<< Updated upstream
+                  ofType(MinesweeperActionTypes.SendAbortGame)
+=======
+                  ofType(MinesweeperActionTypes.EndCurrentGame)
+>>>>>>> Stashed changes
+                )
+              )
+            )
+          );
+        }
+      )
+    );
+
+  cancelGame(): void
+  {
+    this.ingress.next(
+      new SendAbortGame()
+    );
+  }
+}

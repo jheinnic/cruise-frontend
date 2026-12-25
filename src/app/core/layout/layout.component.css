@@ -1,5 +1,17 @@
-.root-layout-container, .sidenav-container {
-  min-height: calc(100vh - 8px);
+/*
+ * Fills the viewport below an 8px gap, matching the sidenav's fixedTopGap.  The gap is padding,
+ * not a margin on the container: a margin would collapse through this host and push <body>
+ * 8px past the bottom of the viewport.
+ */
+:host {
+  display: block;
+  box-sizing: border-box;
+  height: 100vh;
+  padding-top: 8px;
+}
+
+.sidenav-container {
+  height: 100%;
 }
 
 .sidenav {
@@ -11,10 +23,19 @@
   z-index: 0;
 }
 
-.fixed-header {
-  position: fixed;
-  top: 8px;
-  width: calc(100vw - 208px);
+/*
+ * A column: the header takes its natural height, whatever the navbar slot currently holds,
+ * and the workspace gets exactly what's left.  The workspace scrolls, not the whole column,
+ * so the header stays put without being position: fixed.
+ */
+.sidenav-content {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.app-header {
+  flex: 0 0 auto;
 }
 
 mat-toolbar mat-icon {
@@ -24,12 +45,42 @@ mat-toolbar mat-icon {
   line-height: 1em;
 }
 
+/*
+ * min-height: 0 lets the workspace shrink to the space left under the header instead of
+ * growing with its content, so pages can fill it (flex: 1 1 auto on their host) or scroll in it.
+ */
 #workspace-container {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
   margin-left: 16px;
   margin-right: 8px;
-  /*margin-bottom: 96px;*/
-  min-height: calc(100vh - 8px - 113px - 48px);
-  /*min-width: calc(100vw - 200px - 16px);*/
   display: flex;
   flex-direction: column;
+}
+
+/*
+ * Centers the top dialog with flex, whatever its size: the dialog's own CSS decides how big it
+ * is, and the frame only caps it at the viewport, scrolling if the content is taller.
+ */
+.dialog-layer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, .32);
+}
+
+.dialog-frame {
+  max-width: calc(100vw - 32px);
+  max-height: calc(100vh - 32px);
+  overflow: auto;
+  background: white;
+  border-radius: 4px;
+  box-shadow: 0 11px 15px -7px rgba(0, 0, 0, .2), 0 24px 38px 3px rgba(0, 0, 0, .14), 0 9px 46px 8px rgba(0, 0, 0, .12);
 }

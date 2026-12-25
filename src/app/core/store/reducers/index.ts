@@ -47,9 +47,13 @@ export namespace CoreFeature {
 
   /* Sub-Feature Delegated Selectors */
 
-  export const selectNavbarTemplateStack =
-    createSelector(selectLayoutState, fromLayout.getNavbarTemplateStack);
+  export const selectSlotStacks =
+    createSelector(selectLayoutState, fromLayout.getSlotStacks);
 
-  export const selectActiveNavbarTemplate =
-    createSelector(selectNavbarTemplateStack, fromLayout.getActiveNavbarTemplate);
+  /** Selects the name of the content visible in `slot`, or undefined when nothing is offered. */
+  export function selectVisibleSlotContent(slot: string) {
+    return createSelector(
+      selectSlotStacks,
+      (stacks: fromLayout.State['slotStacks']) => fromLayout.getVisibleContent(stacks[slot]));
+  }
 }
