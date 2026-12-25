@@ -19,9 +19,11 @@ import {LayoutModule} from '@angular/cdk/layout';
 
 import {SiegeDashboardComponent} from './siege-dashboard/siege-dashboard.component';
 import {NavbarTemplateDirective} from './navbar/navbar-template.directive';
-import {NavbarComponent} from './navbar/navbar.component';
+import {SlotContentDirective} from './slots/slot-content.directive';
+import {DialogTemplateDirective} from './slots/dialog-template.directive';
 
-// Consider whether NavbarComponent could migrate to CoreModule, leaving NavbarTemplateDirective behind as its public-facing API.
+// Slot outlets live in CoreModule with the application shell; the content directives here are
+// the public API that feature templates use to offer content to those slots.
 @NgModule({
   imports: [
     CommonModule,
@@ -42,8 +44,9 @@ import {NavbarComponent} from './navbar/navbar.component';
   ],
   declarations: [
     SiegeDashboardComponent,
-    NavbarComponent,
-    NavbarTemplateDirective
+    SlotContentDirective,
+    NavbarTemplateDirective,
+    DialogTemplateDirective,
   ],
   exports: [
     CommonModule,
@@ -60,8 +63,9 @@ import {NavbarComponent} from './navbar/navbar.component';
     MatMenuModule,
     MatTabsModule,
     SiegeDashboardComponent,
+    SlotContentDirective,
     NavbarTemplateDirective,
-    NavbarComponent
+    DialogTemplateDirective,
   ]
 })
 export class SharedModule {
