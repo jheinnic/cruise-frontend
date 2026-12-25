@@ -1,9 +1,19 @@
-<ng-container>
-  <div #gameBoard class="game-board" fxLayout="row wrap" fxLayoutAlign="space-between space-between"
-       [style.width.px]="boardWidth">
-    <img class="game-board-cell" *ngFor="let cellValue of (gameProgress | async).boardContent"
-         [src]="cellIcon(cellValue)" (click)="moveHere(cellValue.xCell, cellValue.yCell)"
-         [style.height.px]="cellSize" [fxFlex]="cellFlex">
+<ng-container *ngIf="vm$ | async as vm">
+  <div
+    class="game-board"
+    [style.width.px]="vm.sizing.boardWidth"
+    [style.grid-template-columns]="vm.gridTemplateColumns"
+    [style.grid-auto-rows]="vm.gridAutoRows"
+  >
+    <img
+      *ngFor="let cell of vm.cells; trackBy: trackByCell"
+      class="game-board-cell"
+      [src]="cell | cellIcon"
+      [width]="vm.sizing.cellSize"
+      [height]="vm.sizing.cellSize"
+      (click)="moveHere(cell.xCell, cell.yCell, vm.playerHasTurn)"
+      alt=""
+    />
   </div>
 </ng-container>
 <!--div class="game-board" style="display: flex; flex-direction: column;">

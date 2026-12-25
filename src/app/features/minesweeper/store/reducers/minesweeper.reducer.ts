@@ -1,38 +1,46 @@
-import {createFeatureSelector, createSelector} from '@ngrx/store';
-import * as ndarray from 'ndarray';
+import {createFeatureSelector, createSelector, select} from '@ngrx/store';
 import * as util from 'util';
 
-import {InvalidStateChangeError} from '../models/invalid-state-change.error';
-import {MinesweeperActions, MinesweeperActionTypes} from '../actions/minesweeper.actions';
+import {toCellIndex} from '../../services/game-cell-converter.service';
+// import {InvalidStateChangeError} from '../models/invalid-state-change.error';
+import { AbortGameClicked, ErrorIndicatingMessages, GameConcluded, GameContinued, MinesweeperActions, MinesweeperActionTypes, NewGameCreated } from '../actions/minesweeper.actions';
 import {
-  GameBoardCell, GameBoardState, GameProgress, InteractionState, InteractionStateType, PendingOperationType, SetupOptions
+  BoardCellType, BombOutcomeType, GameBoardCell,
+  InteractionState, InteractionStateType,
+  TakingTurnState, SetupOptions,
+  GameBoardState,
+  TakingTurnInteractionState,
+  ConfiguringInteractionState,
+  WaitingForGameStartedState,
+  WaitingForTurnOutcomeState,
+  WaitingForGameAbortedState,
+  WaitingInteractionState,
 } from '../models/minesweeper.models';
-
-const BLANK_INVALID_BOARD: ReadonlyArray<GameBoardCell> = [];
-
-const DEFAULT_SETUP_OPTIONS: SetupOptions = {
-  xSize: 3,
-  ySize: 3,
-  mineCount: 3
-};
-const DEFAULT_INITIAL_BOARD: ReadonlyArray<GameBoardCell> =
-  reallocateBoardContent([], DEFAULT_SETUP_OPTIONS);
+import {BombCellCoordinates, CellCoordinates, CreateGame, isCreateGame, isSubmitMove, SafeCellCoordinates, SubmitMove} from '../models';
+import internal from 'assert';
 
 export interface State
 {
-  readonly setupOptions: SetupOptions;
-  readonly initialBoard: ReadonlyArray<GameBoardCell>;
-  readonly gameBoardState?: GameBoardState;
   readonly interactionState: InteractionState;
+  readonly nextGameOptions: SetupOptions;
+  readonly gameBoardState: GameBoardState;
+  readonly gameApiAvailable: boolean;
+  readonly currentError?: ErrorIndicatingMessages;
 }
+const DEFAULT_SETUP_OPTIONS: SetupOptions = {
+  xSize: 8,
+  ySize: 8,
+  mineCount: 12
+};
+const DEFAULT_INITIAL_BOARD: ReadonlyArray<GameBoardCell> = allocateBoardContent(DEFAULT_SETUP_OPTIONS);
 
 export const initialState: State = {
-  setupOptions: DEFAULT_SETUP_OPTIONS,
-  initialBoard: DEFAULT_INITIAL_BOARD,
   interactionState: {
-    type: InteractionStateType.INACTIVE,
+    type: InteractionStateType.CONFIGURING_GAME,
   },
-  gameBoardState: undefined
+  nextGameOptions: DEFAULT_SETUP_OPTIONS,
+  gameBoardState: undefined,
+  gameApiAvailable: false
 };
 
 function areBoardOptionsValid(state: SetupOptions)
@@ -44,264 +52,415 @@ function areBoardOptionsValid(state: SetupOptions)
   );
 }
 
-function areBoardOptionsMutable(state: State) {
-  return state.interactionState.type === InteractionStateType.INACTIVE;
+function areSetupOptionsAssignable(state: State, options: SetupOptions) {
+  return (
+    state.interactionState.type === InteractionStateType.CONFIGURING_GAME ||
+    state.interactionState.type === InteractionStateType.OBSERVING_OUTCOME
+  ) && areBoardOptionsValid(options);
+}
+
+function isCreateGameAvailable(state: State, command: CreateGame) {
+  return (
+    (
+      state.interactionState.type === InteractionStateType.CONFIGURING_GAME &&
+      state.nextGameOptions.xSize === command.xSize &&
+      state.nextGameOptions.ySize === command.ySize &&
+      state.nextGameOptions.mineCount === command.mineCount
+    ) ||
+    ( 
+      state.interactionState.type === InteractionStateType.OBSERVING_OUTCOME &&
+      state.gameBoardState.setupOptions.xSize === command.xSize &&
+      state.gameBoardState.setupOptions.ySize === command.ySize &&
+      state.gameBoardState.setupOptions.mineCount === command.mineCount
+    )
+  ) &&
+  areBoardOptionsValid(command) &&
+  state.gameApiAvailable
+}
+
+function isPlayerMakeMoveAvailable(state: State, command: SubmitMove): state is TakingTurnState {
+  return (
+    (state.interactionState.type === InteractionStateType.TAKING_NEXT_TURN) &&
+    (command.xCell >= 0) &&
+    (command.xCell < state.gameBoardState.setupOptions.xSize) &&
+    (command.yCell >= 0) &&
+    (command.yCell < state.gameBoardState.setupOptions.ySize) &&
+    (state.gameBoardState.boardContent[
+      toCellIndex(command.xCell, command.yCell, state.gameBoardState.setupOptions.xSize)
+    ].type === BoardCellType.COVERED) &&
+    (state.interactionState.nextTurnId === command.turnId) &&
+    state.gameApiAvailable
+  );
+}
+
+function isPlayerAbortGameAvailable(state: State, command: AbortGameClicked): state is TakingTurnState {
+  return (
+    (state.interactionState.type === InteractionStateType.TAKING_NEXT_TURN) &&
+    state.gameApiAvailable
+  );
+}
+
+function isCloseGameAvailable(state: State) {
+  return state.interactionState.type === InteractionStateType.OBSERVING_OUTCOME;
+}
+        
+function isWaitingForNewGameCreated(state: State, action: NewGameCreated) {
+  return(
+    (state.interactionState.type === InteractionStateType.WAITING_FOR_GAME_STARTED) &&
+    (state.interactionState.xSize === action.xSize) &&
+    (state.interactionState.ySize === action.ySize) &&
+    (state.interactionState.mineCount === ( (action.xSize) * (action.ySize) - action.safeCellsLeft) )
+ );
+}
+
+function isWaitingForTurnOutcome(state: State, action: GameContinued | GameConcluded): boolean {
+  return (
+    (state.interactionState.type === InteractionStateType.WAITING_FOR_TURN_OUTCOME) &&
+    (state.interactionState.gameId === action.gameBoardId) &&
+    (state.interactionState.submittedTurnId === action.afterTurnId) &&
+    (state.interactionState.latestMove.xCell === action.location.xCell) &&
+    (state.interactionState.latestMove.yCell === action.location.yCell)
+  );
 }
 
 function reduceCellRevelations(
   gameBoardContent: ReadonlyArray<GameBoardCell>,
-  setupOptions: SetupOptions,
-  cellsRevealed: ReadonlyArray<GameBoardCell>)
+  nextGameOptions: SetupOptions,
+  cellsRevealed: ReadonlyArray<SafeCellCoordinates>,
+  bombsRevealed: ReadonlyArray<BombCellCoordinates> = []
+):Array<GameBoardCell>
 {
-  const boardContent = [...gameBoardContent];
-  const ndBoardState: ndarray<GameBoardCell> =
-    ndarray<GameBoardCell>(boardContent, [setupOptions.xSize, setupOptions.ySize]);
-  let revealedCell: GameBoardCell;
+  const {xSize, ySize} = nextGameOptions;
+  const boardSize = xSize * ySize;
+  const boardContent = new Array<GameBoardCell>(boardSize)
+  let ii = 0;
+  let revealedCell: SafeCellCoordinates;
   for (revealedCell of cellsRevealed) {
-    // Bypass ndarray.set() since it's type signature incorrectly
-    // tolerates only numbers.  ndarray.index() incorrectly types its
-    // return as <T>, but it is truly always an integer.
-    const stateIndex: number =
-      ndBoardState.index(
-        revealedCell.xCell, revealedCell.yCell
-      ) as unknown as number;
-
-    boardContent[stateIndex] = {
-      ...ndBoardState.get(revealedCell.xCell, revealedCell.yCell),
-      content: revealedCell.content
-    };
-
+    const {xCell, yCell} = revealedCell;
+    // An x outside the row would silently land in the next row, so check before writing.
+    if ((xCell < 0) || (xCell >= xSize) || (yCell < 0) || (yCell >= ySize)) {
+      console.error(`Ignoring revealed cell (${xCell}, ${yCell}) outside the ${xSize}x${ySize} board`);
+      continue;
+    }
+    const stateIndex = toCellIndex(xCell, yCell, xSize);
+    while (ii < stateIndex) {
+      boardContent[ii] = gameBoardContent[ii]
+      ii = ii + 1;
+    }
+    boardContent[stateIndex] = 
+      bombsRevealed.length === 0 ? {
+        type: BoardCellType.KNOWN_SAFE,
+        xCell, yCell,
+        adjacentBombCount: revealedCell.adjacentBombCount,
+    } : {
+        type: BoardCellType.GAME_OVER_SAFE,
+        xCell, yCell,
+        adjacentBombCount: revealedCell.adjacentBombCount,
+    }
     console.log(
       `Revealed ${util.inspect(revealedCell, true, 10, true)} at ${stateIndex}`);
+  }
+  ii = ii + 1;
+  while (ii < boardSize) {
+    boardContent[ii] = gameBoardContent[ii];
+    ii = ii + 1;
+  }
+
+  ii = 0;
+  let revealedBomb: BombCellCoordinates;
+  for (revealedBomb of bombsRevealed) {
+    const {xCell, yCell} = revealedBomb;
+    // An x outside the row would silently land in the next row, so check before writing.
+    if ((xCell < 0) || (xCell >= xSize) || (yCell < 0) || (yCell >= ySize)) {
+      console.error(`Ignoring revealed bomb (${xCell}, ${yCell}) outside the ${xSize}x${ySize} board`);
+      continue;
+    }
+    const stateIndex = toCellIndex(xCell, yCell, xSize);
+    boardContent[stateIndex] = {
+      type: BoardCellType.GAME_OVER_BOMB,
+      xCell, yCell,
+      isMarkedSuspect: false,
+      bombOutcome: BombOutcomeType.CORRECT_FIND
+    }
   }
 
   return boardContent;
 }
 
-function reallocateBoardContent(
-  oldBoardContent: ReadonlyArray<GameBoardCell>, setupOptions: SetupOptions): ReadonlyArray<GameBoardCell>
-{
-  if (! areBoardOptionsValid(setupOptions)) {
-    return BLANK_INVALID_BOARD;
-  }
-
-  const boardSize = setupOptions.xSize * setupOptions.ySize;
-  const oldBoardSize = oldBoardContent.length;
-
-  const boardContent = new Array(boardSize);
-  const noOldCell = {
-    xCell: -1, yCell: -1, content: -99
-  };
-  for (let ii = 0, xx = 0; ii < boardSize; xx++)
-  {
-    for (let yy = 0; yy < setupOptions.ySize; yy++, ii++) {
-      const { xCell, yCell, content } = oldBoardContent[ii]
-        ? oldBoardContent[ii]
-        : noOldCell;
-
-      boardContent[ii] = ((xCell === xx) && (yCell === yy) && (content === -1))
-        ? oldBoardContent[ii]
-        : {
-          id: ii,
-          xCell: xx,
-          yCell: yy,
-          content: -1
-        };
+export function allocateBoardContent( gameOptions: SetupOptions ): ReadonlyArray<GameBoardCell> {
+  const { xSize, ySize } = gameOptions;
+  const gameBoardContent = new Array<GameBoardCell>(xSize * ySize);
+  for (let yy = 0, ii = 0; yy < ySize; yy++) {
+    for (let xx = 0; xx < xSize; xx++, ii++) {
+      gameBoardContent[ii] = {
+        type: BoardCellType.COVERED,
+        xCell: xx,
+        yCell: yy
+      };
     }
   }
+  return gameBoardContent;
+}
 
-  return boardContent;
+export function reallocateBoardContent(
+  oldBoardContent: ReadonlyArray<GameBoardCell>, oldGameOptions: SetupOptions, nextGameOptions: SetupOptions
+): ReadonlyArray<GameBoardCell> {
+  if (! areBoardOptionsValid(nextGameOptions)) {
+    console.warn("Cannot reallocate board with invalid settings");
+    return oldBoardContent;
+  }
+
+  const {xSize: oldXSize, ySize: oldYSize} = oldGameOptions;
+  const {xSize: nextXSize, ySize: nextYSize} = nextGameOptions;
+  const nextBoardContent = new Array<GameBoardCell>(nextXSize * nextYSize);
+  const minYSize = Math.min(oldYSize, nextYSize);
+  const minXSize = Math.min(oldXSize, nextXSize);
+
+  for (let yy = 0, ii = 0; yy < minYSize; yy++) {
+    let oldIi = yy * oldXSize;
+    for (let xx = 0; xx < minXSize; xx++, ii++, oldIi++ ) {
+      // Cells are stored row by row, so (xx, yy) on the old board is at yy * oldXSize + xx.
+      const oldCell = oldBoardContent[oldIi];
+      nextBoardContent[ii] = oldCell.type === BoardCellType.COVERED
+        ? oldCell
+        : {type: BoardCellType.COVERED, xCell: xx, yCell: yy};
+    }
+    for (let xx=minXSize; xx < nextXSize; xx++, ii++) {
+      nextBoardContent[ii] = {type: BoardCellType.COVERED, xCell: xx, yCell: yy};
+    }
+  }
+  for (let yy = minYSize, ii = minYSize * nextXSize; yy < nextYSize; yy++) {
+    for (let xx=0; xx < nextXSize; xx++, ii++) {
+      nextBoardContent[ii] = {type: BoardCellType.COVERED, xCell: xx, yCell: yy};
+    }
+  }
+  return nextBoardContent;
 }
 
 export function reducer(state = initialState, action: MinesweeperActions): State
 {
-  let {setupOptions, interactionState, gameBoardState} = state;
+  let {nextGameOptions, interactionState, gameBoardState, gameApiAvailable, currentError} = state;
 
   switch (action.type) {
-    case MinesweeperActionTypes.SetXSize:
+    case MinesweeperActionTypes.NextGameOptionsChanged:
     {
-      if (! areBoardOptionsMutable(state)) {
-        throw new InvalidStateChangeError('Can only change board options when a game is not in progress!');
-      }
-
-      if (setupOptions.xSize === action.payload) {
+      if (! areSetupOptionsAssignable(state, action)) {
+        console.error(`Can only change board options when a game is not in progress!  Ignoring ${action}`);
         return state;
       }
 
-      setupOptions = { ...setupOptions, xSize: action.payload };
-      const initialBoard = reallocateBoardContent(state.initialBoard, setupOptions);
-
-      return { ...state, setupOptions, initialBoard };
-    }
-
-    case MinesweeperActionTypes.SetYSize:
-    {
-      if (! areBoardOptionsMutable(state)) {
-        throw new InvalidStateChangeError('Can only change board options when a game is not in progress!');
-      }
-
-      if (setupOptions.ySize === action.payload) {
+      const { xSize, ySize, mineCount } = action
+      if (
+        (nextGameOptions.xSize === xSize) &&
+        (nextGameOptions.ySize === ySize) &&
+        (nextGameOptions.mineCount === mineCount)
+      ) {
         return state;
       }
 
-      setupOptions = { ...setupOptions, ySize: action.payload };
-      const initialBoard = reallocateBoardContent(state.initialBoard, setupOptions);
-
-      return { ...state, setupOptions, initialBoard };
-    }
-
-    case MinesweeperActionTypes.SetMineCount:
-    {
-      if (! areBoardOptionsMutable(state)) {
-        throw new InvalidStateChangeError('Can only change board options when a game is not in progress!');
-      }
-
-      if (setupOptions.mineCount === action.payload) {
-        return state;
-      }
-
-      setupOptions = { ...setupOptions, mineCount: action.payload };
-
-      return { ...state, setupOptions };
-    }
-
-    case MinesweeperActionTypes.SendBeginGame:
-    {
-      if (interactionState.type !== InteractionStateType.INACTIVE) {
-        throw new InvalidStateChangeError('Cannot begin a game unless no game is in progress');
-      } else if (state.initialBoard === BLANK_INVALID_BOARD) {
-        throw new InvalidStateChangeError('Cannot begin a game unless board options are valid');
-      }
-
-      interactionState = {
-        type: InteractionStateType.WAITING,
-        expectedTurnId: -1,
-        operationType: PendingOperationType.BEGIN_GAME
+      return {
+        ...state,
+        nextGameOptions: {
+          xSize: Math.min(xSize, ySize),
+          ySize: Math.max(xSize, ySize),
+          mineCount
+        }
       };
-
-      return { ...state, interactionState };
     }
 
-    case MinesweeperActionTypes.SendNextMove:
+    // BeginGameClicked and CellClicked deliberately change nothing here.  The saga validates
+    // them, sends the command, and announces it with NewGameRequested or MoveSubmitted.
+    case MinesweeperActionTypes.BeginGameClicked:
+    case MinesweeperActionTypes.GameCellClicked: {
+      console.info("Noop reduction for effect only: ", action)
+      return state;
+    }
+
+    case MinesweeperActionTypes.CreateGameCommandSent:
     {
-      if (interactionState.type !== InteractionStateType.THINKING) {
-        throw new InvalidStateChangeError('Cannot make a move outside of player\'s turn.');
+      if (! isCreateGameAvailable(state, action)) {
+        console.warn('Ignoring NewGameRequested: no new game can start in the current state.');
+        return state;
       }
 
-      interactionState = {
-        type: InteractionStateType.WAITING,
-        operationType: PendingOperationType.TURN_OUTCOME,
-        expectedTurnId: interactionState.nextTurnId,
-        latestMove: action.payload,
+      return {
+        ...state,
+        interactionState: {
+          ...action,
+          type: InteractionStateType.WAITING_FOR_GAME_STARTED,
+        }
+      };
+    }
+
+    case MinesweeperActionTypes.PlayerMoveCommandSent:
+    {
+      if (! isPlayerMakeMoveAvailable(state, action)) {
+        console.warn('Ignoring MoveSubmitted: it is not the player\'s turn.');
+        return state;
+      }
+
+      const gameId = state.interactionState.gameId
+      const {turnId, xCell, yCell} = action;
+
+      return {
+        ...state,
+        interactionState: {
+          type: InteractionStateType.WAITING_FOR_TURN_OUTCOME,
+          gameId: gameId,
+          submittedTurnId: turnId,
+          latestMove: { xCell, yCell },
+        }
+      };
+    }
+
+    case MinesweeperActionTypes.NewGameCreated:
+    {
+      if (! isWaitingForNewGameCreated(state, action)) {
+        console.error('Received new game creation notice either when not expecting a create game result or with incorrect game attributes.   Ignoring the message, which could leave a new game state orphaned!')
+        return state;
+      }
+
+      const {gameBoardId: gameId, xSize, ySize, safeCellsLeft, firstTurnId} = action;
+      const setupOptions = {
+        xSize,
+        ySize, 
+        mineCount: (xSize * ySize) - safeCellsLeft
       };
 
       return {
         ...state,
-        interactionState
+        gameBoardState: {
+          setupOptions,
+          boardContent: ! state.gameBoardState
+            ? allocateBoardContent(setupOptions)
+            : reallocateBoardContent(
+              state.gameBoardState.boardContent, state.gameBoardState.setupOptions, setupOptions
+            ),
+          safeCellsLeft
+        },
+        interactionState: {
+          type: InteractionStateType.TAKING_NEXT_TURN,
+          gameId,
+          nextTurnId: firstTurnId
+        }
       };
     }
 
-    case MinesweeperActionTypes.ReceiveGameContinues:
+    case MinesweeperActionTypes.GameContinued:
     {
       // TODO: When supporting canceling a game, tolerate receiving a belated result from cancelled game.
-      if ((interactionState.type !== InteractionStateType.WAITING) ||
-        (
-          (interactionState.operationType !== PendingOperationType.TURN_OUTCOME) &&
-          (interactionState.operationType !== PendingOperationType.BEGIN_GAME)
-        )
-      ) {
-        throw new InvalidStateChangeError('Unexpected continue game outcome received');
-      } else if (interactionState.expectedTurnId !== action.payload.afterTurnId) {
-        throw new InvalidStateChangeError(
-          `Outcome for turn id ${action.payload.afterTurnId} does not match expected turn id, ${interactionState.expectedTurnId}`);
+      if (! isWaitingForTurnOutcome(state, action)) {
+        console.error( 'Received game continuation event while not waiting for a call return!' );
+        return state;
       }
 
-      const safeCellsLeft = action.payload.safeCellsLeft;
-      const boardContent =
-        (interactionState.operationType === PendingOperationType.TURN_OUTCOME)
-          ? reduceCellRevelations(gameBoardState.boardContent, setupOptions, action.payload.cellsRevealed)
-          : gameBoardState.boardContent;
-
-      gameBoardState = {
-        ...gameBoardState,
-        safeCellsLeft,
-        boardContent
-      };
-      interactionState = {
-        type: InteractionStateType.THINKING,
-        nextTurnId: action.payload.nextTurnId
-      };
+      const { gameBoardId: gameId, nextTurnId, safeCellsLeft, cellsRevealed } = action;
+      const { boardContent, setupOptions } = state.gameBoardState;
+      const nextBoardContent =
+        reduceCellRevelations(boardContent, setupOptions, cellsRevealed);
 
       return {
         ...state,
-        gameBoardState,
-        interactionState
+        gameBoardState: {
+          setupOptions,
+          boardContent: nextBoardContent,
+          safeCellsLeft,
+        },
+        interactionState: {
+          type: InteractionStateType.TAKING_NEXT_TURN,
+          gameId,
+          nextTurnId,
+        }
       };
     }
 
-    case MinesweeperActionTypes.ReceiveGameConcluded:
+    case MinesweeperActionTypes.GameConcluded:
     {
-      if ((interactionState.type !== InteractionStateType.WAITING) ||
-        (
-          (interactionState.operationType !== PendingOperationType.TURN_OUTCOME) &&
-          (interactionState.operationType !== PendingOperationType.ABORT_GAME)
-        )
-      ) {
-        throw new InvalidStateChangeError('Unexpected continue game outcome received');
-      } else if (interactionState.expectedTurnId !== action.payload.afterTurnId) {
-        throw new InvalidStateChangeError(
-          `Outcome for turn id ${action.payload.afterTurnId} does not match expected turn id, ${interactionState.expectedTurnId}`);
+      // TODO: When supporting canceling a game, tolerate receiving a belated result from cancelled game.
+      if (! isWaitingForTurnOutcome(state, action)) {
+        console.error( 'Received game continuation event while not waiting for a call return!' );
+        return state;
       }
 
-      let previousGame;
-      if (!! gameBoardState) {
-        const {xSize, ySize} = setupOptions;
-        const latestMove =
-          (interactionState.operationType === PendingOperationType.TURN_OUTCOME)
-            ? interactionState.latestMove : undefined;
-        const safeCellsLeft = action.payload.safeCellsLeft;
-        const boardContent = reduceCellRevelations(
-          gameBoardState.boardContent, setupOptions, action.payload.cellsRevealed);
-
-        previousGame = { xSize, ySize, boardContent, safeCellsLeft, latestMove };
-      } else {
-        const {xSize, ySize} = setupOptions;
-        const boardContent = action.payload.cellsRevealed;
-        const safeCellsLeft = action.payload.safeCellsLeft;
-
-        previousGame = { xSize, ySize, boardContent, safeCellsLeft };
+      const { gameBoardId: gameId, afterTurnId, playerWins, location, safeCellsLeft, cellsRevealed, bombLocations } = action;
+      const { boardContent, setupOptions } = state.gameBoardState;
+      const nextBoardContent = reduceCellRevelations(
+        boardContent, setupOptions, cellsRevealed, bombLocations
+      );
+      if (! playerWins) {
+        nextBoardContent[toCellIndex(location.xCell, location.yCell, setupOptions.xSize)] = {
+          type: BoardCellType.GAME_OVER_BOMB,
+          ...location,
+          isMarkedSuspect: false,
+          bombOutcome: BombOutcomeType.DETONATED
+        }
       }
-
-      interactionState = {
-        type: InteractionStateType.INACTIVE,
-        previousGame
-      };
-
-      return { ...state, gameBoardState, interactionState };
-    }
-
-    case MinesweeperActionTypes.SendAbortGame:
-    {
-      if (interactionState.type === InteractionStateType.INACTIVE) {
-        throw new InvalidStateChangeError('Can only end a game when there is a game to end.');
-      } else if (interactionState.type !== InteractionStateType.THINKING) {
-        throw new InvalidStateChangeError('Please wait for pending network activity to abate.');
-      }
-
-      interactionState = {
-        type: InteractionStateType.WAITING,
-        operationType: PendingOperationType.ABORT_GAME,
-        expectedTurnId: interactionState.nextTurnId
-      };
 
       return {
         ...state,
-        interactionState
+        gameBoardState: {
+          setupOptions,
+          boardContent: nextBoardContent,
+          safeCellsLeft,
+        },
+        interactionState: {
+          type: InteractionStateType.OBSERVING_OUTCOME,
+          gameId,
+          finalTurnId: afterTurnId,
+          playerWon: playerWins,
+        }
       };
     }
 
-    default:
+    // TODO: Proof check event input against model is right
+    case MinesweeperActionTypes.AbortGameClicked:
+    {
+      if (! isPlayerAbortGameAvailable(state, action)) {
+        console.warn("Not in a state to abort game");
+        return state;
+      }
+
+      return {
+        ...state,
+        interactionState: {
+          type: InteractionStateType.WAITING_FOR_GAME_ABORTED,
+          gameId: state.interactionState.gameId
+        }
+      };
+    }
+
+    // TODO: Submit Move Failure is more complicated than this!
+    case MinesweeperActionTypes.CreateGameFailed:
+    case MinesweeperActionTypes.SubmitMoveFailed:
+    {
+      // Never throws: a rejected command is a normal outcome, and an exception thrown in a
+      // reducer would break the store's state stream.
+      return {
+        ...state,
+        interactionState: {
+          type: InteractionStateType.CONFIGURING_GAME
+        },
+        currentError: action
+      }
+    }
+
+    case MinesweeperActionTypes.ServiceOnline: {
+      return {
+        ...state,
+        gameApiAvailable: true
+      }
+    }
+    case MinesweeperActionTypes.ServiceOffline: {
+      return {
+        ...state,
+        gameApiAvailable: false
+      }
+    }
+
+    default: {
+      console.warn( "Unreduced action: " + JSON.stringify(action) );
       return state;
+    }
   }
 }
 
@@ -309,8 +468,8 @@ export const featureKey = 'minesweeper';
 
 export const selectMinesweeperState = createFeatureSelector<State>(featureKey);
 
-export const selectSetupOptions = createSelector(
-  selectMinesweeperState, (state: State) => state.setupOptions
+export const selectNextGameOptions = createSelector(
+  selectMinesweeperState, (state: State) => state.nextGameOptions
 );
 
 export const selectInteractionState = createSelector(
@@ -318,115 +477,149 @@ export const selectInteractionState = createSelector(
 );
 export const selectNextTurnId = createSelector(
   selectInteractionState, (interactionState: InteractionState) => {
-    if (interactionState.type === InteractionStateType.THINKING) {
+    if (interactionState.type === InteractionStateType.TAKING_NEXT_TURN) {
       return interactionState.nextTurnId;
     }
   });
 export const selectExpectedTurnId = createSelector(
   selectInteractionState, (interactionState: InteractionState) => {
-    if (interactionState.type === InteractionStateType.WAITING) {
-      return interactionState.expectedTurnId;
+    if (interactionState.type === InteractionStateType.WAITING_FOR_TURN_OUTCOME) {
+      return interactionState.submittedTurnId;
     }
   });
+
+// One selector per state element.  store.select() suppresses an output equal to the previous
+// one, so each of these emits only when its own value changes: primitives when the value
+// changes, state slices when the reducer replaces them.
 
 export const selectGameBoardState = createSelector(
-  selectMinesweeperState, (state: State) => state.gameBoardState);
+  selectMinesweeperState, (state: State): GameBoardState | undefined => state.gameBoardState);
 
-export const selectInitialBoardState = createSelector(
-  selectMinesweeperState, (state: State) => state.initialBoard);
-
-export const selectGameProgress = createSelector(
-  [selectSetupOptions, selectInitialBoardState, selectGameBoardState, selectInteractionState],
-  function (
-    setupOptions: SetupOptions,
-    initialBoard: ReadonlyArray<GameBoardCell>,
-    gameBoardState: GameBoardState,
-    interactionState: InteractionState): GameProgress
-  {
-    const interactionStateType = interactionState.type;
-
-    if (!! gameBoardState) {
-      const {xSize, ySize} = setupOptions;
-      const {boardContent, safeCellsLeft} = gameBoardState;
-
-      let latestMove;
-      if ((interactionState.type === InteractionStateType.WAITING)
-        && (interactionState.operationType === PendingOperationType.TURN_OUTCOME)) {
-        latestMove = interactionState.latestMove;
-      }
-
-      return {
-        xSize,
-        ySize,
-        boardContent,
-        safeCellsLeft,
-        latestMove,
-        interactionStateType
-      };
-    } else if (interactionState.type === InteractionStateType.INACTIVE) {
-      return {
-        ...interactionState.previousGame,
-        interactionStateType
-      };
-    } else {
-      const {xSize, ySize} = setupOptions;
-      const boardContent = initialBoard;
-      const safeCellsLeft = initialBoard.length - setupOptions.mineCount;
-
-      return {
-        xSize,
-        ySize,
-        boardContent,
-        safeCellsLeft,
-        interactionStateType
-      };
-    }
-  });
+export const selectGameBoardCells = createSelector(
+  selectGameBoardState, (gameBoardState: GameBoardState | undefined): ReadonlyArray<GameBoardCell> | undefined => !!gameBoardState ? gameBoardState.boardContent : undefined);
 
 export const selectSafeCellsLeft = createSelector(
-  selectGameProgress, function(progress: GameProgress): number {
-    return progress.safeCellsLeft;
-  }
-);
+  selectGameBoardState, (gameBoardState: GameBoardState | undefined): number | undefined => !!gameBoardState ?  gameBoardState.safeCellsLeft : undefined);
+
+export const selectDisplayGameOptions = createSelector(
+  selectGameBoardState, (gameBoardState: GameBoardState | undefined): SetupOptions | undefined => !!gameBoardState ? gameBoardState.setupOptions : undefined);
+
+export const selectBoardColumns = createSelector(
+  selectDisplayGameOptions, (options: SetupOptions | undefined): number | undefined => !!options ? options.xSize : undefined);
+
+export const selectBoardRows = createSelector(
+  selectDisplayGameOptions, (options: SetupOptions | undefined): number | undefined => !!options ? options.ySize : undefined);
+
+export const selectInteractionStateType = createSelector(
+  selectInteractionState, (interactionState: InteractionState): InteractionStateType => interactionState.type);
+
+/*
+export const selectLatestMove = createSelector(
+  selectInteractionState, (interactionState: InteractionState): CellCoordinates | undefined => {
+    if ((interactionState.type === InteractionStateType.WAITING_FOR_GAME_STARTED)
+      && (interactionState.operationType === PendingOperationType.WAITING_FOR_TURN_OUTCOME)) {
+      return interactionState.latestMove;
+    }
+    return undefined;
+  });
+*/
 
 export const selectPlayerHasTurn = createSelector(
   selectInteractionState,
-  function (state: InteractionState): boolean {
-    return state.type === InteractionStateType.THINKING;
+  function (state: InteractionState): state is TakingTurnInteractionState {
+    return state.type === InteractionStateType.TAKING_NEXT_TURN;
   }
 );
 
 export const selectPlayerMayStartGame = createSelector(
-  [selectInteractionState, selectSetupOptions],
-  function (interactionState: InteractionState, setupOptions: SetupOptions): boolean
+  [selectInteractionState, selectNextGameOptions],
+  function (interactionState: InteractionState, nextGameOptions: SetupOptions): interactionState is ConfiguringInteractionState
   {
-    return (interactionState.type === InteractionStateType.INACTIVE)
-      && areBoardOptionsValid(setupOptions);
+    return (interactionState.type === InteractionStateType.CONFIGURING_GAME)
+      && areBoardOptionsValid(nextGameOptions);
   }
 );
 
-export const selectWaitingOnServer = createSelector(
+export const selectWaitingForGameStarted = createSelector(
   selectInteractionState,
-  function (state: InteractionState): boolean {
-    return state.type === InteractionStateType.WAITING;
+  function (state: InteractionState): state is WaitingForGameStartedState {
+    return state.type === InteractionStateType.WAITING_FOR_GAME_STARTED;
+  }
+);
+
+export const selectWaitingForMoveOutcome = createSelector(
+  selectInteractionState,
+  function (state: InteractionState): state is WaitingForTurnOutcomeState {
+    return state.type === InteractionStateType.WAITING_FOR_TURN_OUTCOME;
+  }
+);
+
+export const selectWaitingForGameAborted = createSelector(
+  selectInteractionState,
+  function (state: InteractionState): state is WaitingForGameAbortedState {
+    return state.type === InteractionStateType.WAITING_FOR_GAME_ABORTED;
+  }
+);
+
+export const selectWaitingForServer = createSelector(
+  selectInteractionState,
+  function (state: InteractionState): state is WaitingInteractionState {
+    switch (state.type) {
+      case InteractionStateType.WAITING_FOR_TURN_OUTCOME:
+      case InteractionStateType.WAITING_FOR_GAME_STARTED:
+      case InteractionStateType.WAITING_FOR_GAME_ABORTED: {
+        return true;
+      }
+      case InteractionStateType.CONFIGURING_GAME:
+      case InteractionStateType.OBSERVING_OUTCOME:
+      case InteractionStateType.TAKING_NEXT_TURN: {
+        return false;
+      }
+      default: {
+        assertNever(state);
+      }
+    }
   }
 );
 
 export const selectGameInProgress = createSelector(
   selectInteractionState,
-  function (interactionState: InteractionState) {
-    return interactionState.type !== InteractionStateType.INACTIVE;
+  function (interactionState: InteractionState): interactionState is ConfiguringInteractionState {
+    return interactionState.type !== InteractionStateType.CONFIGURING_GAME;
   }
 );
 
+export const selectGameApiClientAvailable = createSelector(
+  selectMinesweeperState, function (state: State): boolean {
+    return state.gameApiAvailable
+  }
+)
+
 export const allSelectors = {
-  selectSetupOptions: selectSetupOptions,
+  selectNextGameOptions: selectNextGameOptions,
+  selectDisplayGameOptions: selectDisplayGameOptions,
+  selectBoardColumns: selectBoardColumns,
+
+  selectSafeCellsLeft: selectSafeCellsLeft,
+  selectGameBoardCells: selectGameBoardCells,
+
   selectNextTurnId: selectNextTurnId,
   selectExpectedTurnId: selectExpectedTurnId,
-  selectGameProgress: selectGameProgress,
-  selectSafeCellsLeft: selectSafeCellsLeft,
+  selectInteractionStateType: selectInteractionStateType,
+
+  // selectLatestMove: selectLatestMove,
   selectPlayerHasTurn: selectPlayerHasTurn,
   selectPlayerMayStartGame: selectPlayerMayStartGame,
-  selectWaitingOnServer: selectWaitingOnServer,
-  selectGameInProgress: selectGameInProgress
+  selectWaitingForGameStarted: selectWaitingForGameStarted,
+  selectWaitingForMoveOutcome: selectWaitingForMoveOutcome,
+  selectWaitingForGameAborted: selectWaitingForGameAborted,
+  selectWaitingForServer: selectWaitingForServer,
+
+  selectGameInProgress: selectGameInProgress,
+  selectGameApiClientAvailable: selectGameApiClientAvailable,
 };
+
+function assertNever(value: never, message = `Unhandled value: ${JSON.stringify(value)}`): never {
+  throw new Error(message);
+}
+
