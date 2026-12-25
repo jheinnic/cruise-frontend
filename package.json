@@ -1,7 +1,7 @@
 {
-  "name": "chorustest",
-  "version": "0.0.1",
-  "description": "Chrous AI Angular Test",
+  "name": "minesweeper-frontend",
+  "version": "0.3.0",
+  "description": "Minesweeper Frontend Project",
   "author": "John Heinnickel <jheinnic@gmail.com>",
   "license": "MIT",
   "scripts": {
