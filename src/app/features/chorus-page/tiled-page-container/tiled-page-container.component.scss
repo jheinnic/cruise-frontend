@@ -1,0 +1,70 @@
+// Fill the workspace: it's a flex column whose height is whatever the header leaves.
+:host {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+// The measured element.  Its size comes from the layout alone: the grid inside is absolutely
+// positioned, so a grid that changes with the measurement can't change the measurement.
+.tile-area {
+  flex: 1 1 auto;
+  min-height: 0;
+  position: relative;
+  overflow: hidden;
+}
+
+.grid {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  flex-wrap: wrap;
+  opacity: 0.85;
+}
+
+.grid-cell {
+  cursor: pointer;
+  box-sizing: border-box;
+  border: 0.75px solid #8E99E8;
+  border-radius: 2.5px;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  line-height: 10px;
+}
+
+.tile-controls {
+  padding: 0 16px;
+  min-height: 48px;
+}
+
+// Rendered by the layout's dialog layer, but these styles still apply: the template's
+// elements belong to this component's view, so they carry its emulated-encapsulation attribute.
+.tile-dialog {
+  width: 280px;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.tile-swatch {
+  width: 96px;
+  height: 96px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 24px;
+  border-radius: 4px;
+}
+
+.dialog-actions {
+  align-self: stretch;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}

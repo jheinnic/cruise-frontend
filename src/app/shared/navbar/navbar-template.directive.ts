@@ -1,35 +1,35 @@
-import {OnInit, OnDestroy} from '@angular/core';
-import {Directive, Input, SimpleChanges, TemplateRef, ViewContainerRef} from '@angular/core';
-import {CdkPortal} from '@angular/cdk/portal';
-
+import {Directive, Input, TemplateRef, ViewContainerRef} from '@angular/core';
 import {Store} from '@ngrx/store';
-import {NGXLogger} from 'ngx-logger';
 
-import * as RootStore from '../../store';
-import {LayoutActions} from '../../core/store';
+import {SlotContentDirective} from '../slots/slot-content.directive';
+import {SlotContentRegistry} from '../slots/slot-content-registry.service';
+import {NAVBAR_SLOT} from '../slots/slot-names';
 
+/**
+ * Shorthand for slot content in the navbar slot, shown as soon as it initializes:
+ *
+ *   <ng-template caiNavbarTemplate="minesweeper-tabs"> ... </ng-template>
+ *
+ * The attribute value, if any, names the registration; without one a name is generated.
+ */
 @Directive({
-  selector: '[cai-navbar-template], [caiNavbarTemplate]'
+  selector: '[caiNavbarTemplate], [cai-navbar-template]',
+  exportAs: 'caiNavbarTemplate'
 })
-export class NavbarTemplateDirective extends CdkPortal
-implements OnInit, OnDestroy {
+export class NavbarTemplateDirective extends SlotContentDirective
+{
+  @Input('caiNavbarTemplate')
+  public set navbarName(value: string) {
+    this.caiSlotContentName = value;
+  }
+
   constructor(
     templateRef: TemplateRef<any>,
     viewContainerRef: ViewContainerRef,
-    private store: Store<RootStore.State>,
-    private logger: NGXLogger)
+    registry: SlotContentRegistry,
+    store: Store<any>)
   {
-    super(templateRef, viewContainerRef);
-    this.logger.info('NavbarTemplateDirective constructor');
-  }
-
-  ngOnInit(): void {
-    this.logger.info('Push template:', this);
-    this.store.dispatch(new LayoutActions.PushNavbarTemplate(this))
-  }
-
-  ngOnDestroy(): void {
-    this.logger.info('Pop template:', this);
-    this.store.dispatch(new LayoutActions.PopNavbarTemplate(this))
+    super(templateRef, viewContainerRef, registry, store);
+    this.slot = NAVBAR_SLOT;
   }
 }
