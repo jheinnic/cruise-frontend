@@ -1,110 +1,92 @@
-import {ChangeDetectionStrategy, Component, ElementRef, OnInit, OnDestroy, ViewChild, HostBinding} from '@angular/core';
+import {ChangeDetectionStrategy, Component, HostBinding, HostListener} from '@angular/core';
 import {BreakpointObserver, Breakpoints, BreakpointState} from '@angular/cdk/layout';
 
+import {Store} from '@ngrx/store';
 import {NGXLogger} from 'ngx-logger';
-import {Observable, Subject, Subscription} from 'rxjs';
-import {debounceTime, startWith, takeUntil, filter, tap} from 'rxjs/operators';
+import {Observable} from 'rxjs';
+import {distinctUntilChanged, filter, map, startWith, take} from 'rxjs/operators';
 
+import {CoreFeature} from '../store/reducers';
+import {LayoutActions} from '../store/actions/layout.actions';
+import {afterCurrentCheck} from '../../shared/slots/after-current-check';
+import {DismissReason, isDismissible} from '../../shared/slots/dismissible-content';
+import {SlotContentRegistry} from '../../shared/slots/slot-content-registry.service';
+import {DIALOG_SLOT} from '../../shared/slots/slot-names';
+
+/**
+ * The application shell: side navigation, a header holding the toolbar and the navbar slot,
+ * and the workspace where routed pages render.  The header takes its natural height and the
+ * workspace gets the rest through flex layout, so nothing here needs to measure anything.
+ * Above everything sits the dialog layer, present only while the dialog slot has content.
+ */
 @Component({
   selector: 'cai-layout',
   templateUrl: './layout.component.html',
   styleUrls: ['./layout.component.css'],
   changeDetection: ChangeDetectionStrategy.OnPush
 })
-export class LayoutComponent implements OnInit, OnDestroy
+export class LayoutComponent
 {
   public readonly isHandset$: Observable<BreakpointState>;
 
-  private _isXSmall$: Observable<BreakpointState>;
+  /** Name of the dialog on top of the dialog slot's stack, if any.  Emits synchronously. */
+  public readonly visibleDialog$: Observable<string | undefined>;
 
-  private _onDestroyed: Subject<any>;
-
-  private _subscribed: Subscription;
-
-  public navbarMargin: { height: number };
+  /** For the template: whether the dialog layer shows, delivered after any running check. */
+  public readonly dialogShown$: Observable<boolean>;
 
   @HostBinding('class.root-layout-container')
   public readonly rootLayoutContainer = true;
 
-  constructor(private breakpointObserver: BreakpointObserver, private logger: NGXLogger)
+  constructor(
+    private breakpointObserver: BreakpointObserver,
+    private store: Store<any>,
+    private registry: SlotContentRegistry,
+    private logger: NGXLogger)
   {
     this.logger.info('Layout constructor');
     this.isHandset$ = this.breakpointObserver.observe(Breakpoints.Handset)
       .pipe(
         filter(x => x !== null),
         startWith({ matches: true, breakpoints: {} }));
-    this._isXSmall$ = this.breakpointObserver.observe(Breakpoints.XSmall)
-      .pipe(
-        filter(x => x !== null));
-    this._onDestroyed = new Subject<any>();
-
-    // this._validateNavMargin();
-    this.navbarMargin = {height: 100};
 
     this.isHandset$.subscribe((value) => { console.log(value); });
+
+    this.visibleDialog$ = this.store.select(CoreFeature.selectVisibleSlotContent(DIALOG_SLOT));
+    this.dialogShown$ = this.visibleDialog$.pipe(
+      map((name: string | undefined) => name !== undefined),
+      distinctUntilChanged(),
+      afterCurrentCheck());
   }
 
-  @ViewChild('sidenavToolbar', {read: ElementRef}) private _sidenavToolbar: ElementRef<any>;
+  @HostListener('document:keydown.escape')
+  public onEscape(): void
+  {
+    this.dismissDialog('escape');
+  }
 
-  @ViewChild('contentToolbar', {read: ElementRef}) private _contentToolbar: ElementRef<any>;
+  /**
+   * Asks the top dialog to close.  A dialog that takes requests decides for itself (a bound
+   * one leaves it to its owner); any other content in the dialog slot is simply hidden.
+   */
+  public dismissDialog(reason: DismissReason): void
+  {
+    this.visibleDialog$.pipe(take(1)).subscribe((name: string | undefined) => {
+      if (name === undefined) {
+        return;
+      }
+
+      const content = this.registry.lookup(name);
+      if (isDismissible(content)) {
+        content.requestDismiss(reason);
+      } else {
+        this.store.dispatch(new LayoutActions.HideSlotContent({slot: DIALOG_SLOT, name}));
+      }
+    });
+  }
 
   public clickMe(): void
   {
     this.logger.info('Click-ity clack: ', this);
-  }
-
-  public ngOnInit(): void
-  {
-    this._subscribed = this._isXSmall$.pipe(
-      tap((value: any) => { this.logger.info('Pre-Take', value); }),
-      takeUntil(this._onDestroyed),
-      startWith(null),
-      debounceTime(10),
-      tap((value: any) => { this.logger.info('Post-Start', value); })
-    )
-      .subscribe((value: any) => {
-        this.logger.info('Trigger: ', value);
-        this._validateNavMargin();
-      }, (error: any) => {
-        this.logger.error(error);
-      }, () => {
-        this.logger.error('Completed');
-      });
-  }
-
-  public ngOnDestroy(): void
-  {
-    this._onDestroyed.next(null);
-    this._onDestroyed.complete();
-  }
-
-  private _validateNavMargin()
-  {
-    // const currentHeight =
-    //
-    // if (!this.navbarMargin || this.navbarMargin.height !== currentHeight) {
-      this.navbarMargin = {
-        height: this._toolbarHeight
-      };
-    // }
-  }
-
-  get _toolbarHeight()
-  {
-    return this._contentBarHeight || this._sidenavBarHeight || 0;
-  }
-
-  get _sidenavBarHeight()
-  {
-    return this._sidenavToolbar.nativeElement ? (
-      this._sidenavToolbar.nativeElement.offsetHeight || 0
-    ) : 0;
-  }
-
-  get _contentBarHeight()
-  {
-    return this._contentToolbar.nativeElement ? (
-      this._contentToolbar.nativeElement.offsetHeight || 0
-    ) : 0;
   }
 }
