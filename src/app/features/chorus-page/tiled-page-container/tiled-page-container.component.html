@@ -1,0 +1,43 @@
+<ng-template caiNavbarTemplate="tiled-page-controls">
+  <div class="tile-controls" fxLayout="row" fxLayoutAlign="start center" fxLayoutGap="8px">
+    <span>{{colCount}} &times; {{rowCount}} tiles</span>
+    <span fxFlex></span>
+    <button mat-button *ngFor="let size of cellSizes" type="button"
+            [disabled]="size === cellSize" (click)="setCellSize(size)">{{size}}px</button>
+    <button mat-stroked-button type="button" (click)="askToReshuffle()">Reshuffle colours</button>
+  </div>
+</ng-template>
+
+<ng-template caiDialogTemplate="tiled-page-tile" #tileDialog="caiDialog">
+  <div class="tile-dialog" *ngIf="selectedTile as tile">
+    <div class="tile-swatch" [ngStyle]="tile.style">{{tile.col}}, {{tile.row}}</div>
+    <p>Background {{tile.style['background-color']}}<br>Text {{tile.style.color}}</p>
+    <button mat-button type="button" (click)="tileDialog.close()">Close</button>
+  </div>
+</ng-template>
+
+<!-- Bound: confirmingReshuffle decides whether this shows.  Escape and the backdrop only ask,
+     and this page answers by cancelling. -->
+<ng-template caiDialogTemplate="tiled-page-reshuffle" [caiDialogOpen]="confirmingReshuffle"
+             (dismissRequested)="cancelReshuffle()">
+  <div class="tile-dialog">
+    <p>Pick new colours for every tile?</p>
+    <div class="dialog-actions">
+      <button mat-button type="button" (click)="cancelReshuffle()">Cancel</button>
+      <button mat-stroked-button type="button" (click)="reshuffle()">Reshuffle</button>
+    </div>
+  </div>
+</ng-template>
+
+<div class="tile-area" caiObserveSize (sizeChange)="onAreaResize($event)">
+  <div class="grid" [style.width.px]="colCount * cellSize">
+    <ng-container *ngFor="let row of rows">
+      <span *ngFor="let col of cols" class="grid-cell"
+            [ngStyle]="styleCell(rowLabel(row), col)"
+            [style.height.px]="cellSize" [style.width.px]="cellSize"
+            (click)="openTile(rowLabel(row), col, tileDialog)">
+        <span>{{rowLabel(row)}}</span><span>{{col}}</span>
+      </span>
+    </ng-container>
+  </div>
+</div>
