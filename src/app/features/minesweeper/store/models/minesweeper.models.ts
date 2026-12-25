@@ -1,5 +1,6 @@
-import {PlayerStatus} from '../../dto/replies/player-status.enum';
-import {Omit} from 'simplytyped';
+import {PlayerStatus} from '@jchptf/minesweeper-contract';
+import { CellCoordinates, SafeCellCoordinates as SafeCellCoordinates } from './minesweeper.values';
+import { NewGameCreated, GameContinued, GameConcluded, CreateGameFailed, SubmitMoveFailed, CreateGameCommandNotSent, PlayerMoveCommandNotSent, ErrorIndicatingMessages } from '../actions/minesweeper.actions';
 
 export interface SetupOptions
 {
@@ -9,28 +10,19 @@ export interface SetupOptions
 }
 
 export enum BoardCellType {
-  COVERED,
-  BOMB_MARKER,
-  KNOWN_SAFE,
-  LATEST_SAFE,
-  GAME_OVER_SAFE,
-  GAME_OVER_BOMB
+  COVERED = 'Covered',
+  BOMB_MARKER = 'Bomb Marker',
+  KNOWN_SAFE = 'Known Safe',
+  LATEST_SAFE = 'Latest Safe',
+  GAME_OVER_SAFE = 'Game Over Safe',
+  GAME_OVER_BOMB = 'Game Over Bomb',
 }
 
 export enum BombOutcomeType {
-  CORRECT_FIND,
-  WRONG_MARKER,
-  MISSED_BOMB,
-  DETONATED,
-}
-
-export interface CellCoordinates {
-  readonly xCell: number;
-  readonly yCell: number;
-}
-
-export interface SafeCell { 
-  readonly adjacentBombCount: number;
+  CORRECT_FIND = 'Correctly Found',
+  WRONG_MARKER = 'Marked Wrong',
+  MISSED_BOMB = 'Missed',
+  DETONATED = 'Detonated',
 }
 
 export interface CoveredCell extends CellCoordinates
@@ -44,18 +36,18 @@ export interface BombMarkerCell extends CellCoordinates
   readonly isMarkedSuspect: true
 }
 
-export interface KnownSafeCell extends CellCoordinates, SafeCell
+export interface KnownSafeCell extends SafeCellCoordinates
 {
   readonly type: BoardCellType.KNOWN_SAFE;
 }
 
-export interface LatestSafeCell extends CellCoordinates, SafeCell
+export interface LatestSafeCell extends SafeCellCoordinates
 {
   readonly type: BoardCellType.LATEST_SAFE;
   readonly thisMove: boolean
 }
 
-export interface GameOverSafeCell extends CellCoordinates, SafeCell
+export interface GameOverSafeCell extends SafeCellCoordinates
 {
   readonly type: BoardCellType.GAME_OVER_SAFE;
 }
@@ -67,7 +59,6 @@ export interface GameOverBombCell extends CellCoordinates
   readonly bombOutcome: BombOutcomeType
 }
 
-
 export type GameBoardCell = 
   CoveredCell |
   BombMarkerCell |
@@ -78,113 +69,94 @@ export type GameBoardCell =
 
 export interface GameBoardState
 {
+  readonly setupOptions: SetupOptions
   readonly boardContent: ReadonlyArray<GameBoardCell>;
   readonly safeCellsLeft: number;
-  // readonly latestMove?: CellCoordinates;
 }
-
-export enum GameDisplayType
-{
-  BLANK,
-  ONLINE,
-  OFFLINE
-}
-
-export interface BlankGameDisplay
-{
-  readonly type: GameDisplayType.BLANK;
-}
-
-export interface OnlineGameDisplay
-{
-  readonly type: GameDisplayType.ONLINE;
-  readonly options: SetupOptions;
-}
-
-export interface OfflineGameDisplay
-{
-  readonly type: GameDisplayType.OFFLINE;
-  readonly options: SetupOptions;
-  readonly isLastOutcome: boolean;
-}
-
-export type GameDisplay =
-  BlankGameDisplay |
-  OnlineGameDisplay |
-  OfflineGameDisplay;
 
 export enum InteractionStateType
 {
-  CONFIGURING_GAME,
-  TAKING_NEXT_TURN,
-  WAITING_FOR_SERVER,
-  OBSERVING_OUTCOME
+  CONFIGURING_GAME = 'Configuring Game',
+  TAKING_NEXT_TURN = 'Taking Next Turn',
+  OBSERVING_OUTCOME = 'Observing Outcome',
+  WAITING_FOR_GAME_STARTED = 'Waiting for Game Started',
+  WAITING_FOR_TURN_OUTCOME = 'Waiting for Turn Outcome',
+  WAITING_FOR_GAME_ABORTED = 'Waiting for Game Aborted',
 }
 
-export enum PendingOperationType
-{
-  BEGIN_GAME,
-  TURN_OUTCOME,
-  ABORT_GAME,
-  // RESUME_GAME
-}
-
-export interface InactiveInteractionState
+export interface ConfiguringInteractionState
 {
   readonly type: InteractionStateType.CONFIGURING_GAME;
-  // readonly previousGame?: GameOutcome;
 }
 
-export interface ThinkingInteractionState
+export interface TakingTurnInteractionState
 {
   readonly type: InteractionStateType.TAKING_NEXT_TURN;
+  readonly gameId: string;
   readonly nextTurnId: number;
 }
 
-export interface WaitingInteractionState
+/**
+ * In this state, the next game controls are editable, but they do not propagate to the
+ * currently displayed game, which remains in sync with displayGameOptions until cleared,
+ * which returns to the CONFIGURING_GAME interaction state, where the nextGameOptions are
+ * immediately kept in sync with displayGameOptions and a fresh board initial state is 
+ * re-rendered anytime the xSize or ySize changes (but not the mine count)
+ */
+export interface GameOverInteractionState
 {
-  readonly type: InteractionStateType.WAITING_FOR_SERVER;
-  readonly expectedTurnId: number;
-  readonly operationType: PendingOperationType;
+  readonly type: InteractionStateType.OBSERVING_OUTCOME;
+  readonly gameId: string;
+  readonly finalTurnId: number;
+  readonly playerWon: boolean;
 }
 
-export interface WaitingForTurnOutcomeState extends WaitingInteractionState {
-  readonly operationType: PendingOperationType.TURN_OUTCOME;
+export interface WaitingForGameStartedState
+{
+  readonly type: InteractionStateType.WAITING_FOR_GAME_STARTED;
+  readonly xSize: number;
+  readonly ySize: number;
+  readonly mineCount: number;
+}
+
+export interface WaitingForTurnOutcomeState {
+  readonly type: InteractionStateType.WAITING_FOR_TURN_OUTCOME;
+  readonly gameId: string;
+  readonly submittedTurnId: number;
   readonly latestMove: CellCoordinates;
 }
 
-export interface WaitingForBeginGameState extends WaitingInteractionState {
-  readonly operationType: PendingOperationType.BEGIN_GAME;
-}
-
-export interface WaitingForAbortGameState extends WaitingInteractionState {
-  readonly operationType: PendingOperationType.ABORT_GAME;
+export interface WaitingForGameAbortedState {
+  readonly type: InteractionStateType.WAITING_FOR_GAME_ABORTED;
+  readonly gameId: string;
 }
 
 export type InteractionState =
-  InactiveInteractionState
-  | ThinkingInteractionState
-  | WaitingForAbortGameState
-  | WaitingForBeginGameState
+  ConfiguringInteractionState
+  | TakingTurnInteractionState
+  | GameOverInteractionState
+  | WaitingForGameAbortedState
+  | WaitingForGameStartedState
   | WaitingForTurnOutcomeState
   ;
 
+export type WaitingInteractionState =
+  WaitingForGameAbortedState
+  | WaitingForGameStartedState
+  | WaitingForTurnOutcomeState
+  ;
 
-export interface TurnOutcome {
-  readonly afterTurnId: number;
-  readonly nextTurnId: number;
-  readonly safeCellsLeft: number;
-  readonly cellsRevealed: ReadonlyArray<GameBoardCell>;
-}
+export type PlayerInteractionState =
+  ConfiguringInteractionState
+  | TakingTurnInteractionState
+  | GameOverInteractionState
 
-export interface GameOutcome {
-  readonly xSize: number;
-  readonly ySize: number;
-  readonly boardContent: ReadonlyArray<GameBoardCell>;
-  readonly safeCellsLeft: number;
-  readonly latestMove?: CellCoordinates;
-}
 
-export interface GameProgress extends GameOutcome {
-  readonly interactionStateType: InteractionStateType;
+export interface TakingTurnState
+{
+  readonly interactionState: TakingTurnInteractionState;
+  readonly nextGameOptions: SetupOptions;
+  readonly gameBoardState: GameBoardState;
+  readonly gameApiAvailable: boolean;
+  readonly currentError?: ErrorIndicatingMessages;
 }
