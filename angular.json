@@ -3,7 +3,7 @@
   "version": 1,
   "cli": {
     "defaultCollection": "@ngrx/schematics",
-    "packageManager": "yarn"
+    "packageManager": "npm"
   },
   "newProjectRoot": "projects",
   "projects": {
