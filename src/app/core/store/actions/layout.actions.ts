@@ -1,31 +1,36 @@
 import {Action} from '@ngrx/store';
-import {NavbarTemplateDirective} from '../../../shared/navbar/navbar-template.directive';
+
+import {LayoutModels} from '../models/layout.models';
 
 export namespace LayoutActions {
   export enum ActionTypes {
-    PushNavbarTemplate = '[Layout] Push Navbar Template',
-    PopNavbarTemplate = '[Layout] Pop Navbar Template'
+    ShowSlotContent = '[Layout] Show Slot Content',
+    HideSlotContent = '[Layout] Hide Slot Content'
   }
 
-  export class PushNavbarTemplate implements Action {
-    readonly type = ActionTypes.PushNavbarTemplate;
+  /** Moves the named content to the top of its slot's stack, making it the visible one. */
+  export class ShowSlotContent implements Action {
+    public readonly type = ActionTypes.ShowSlotContent;
 
-    constructor(public readonly payload: NavbarTemplateDirective) {
-      if (!this.payload) {
-        throw new Error('Incoming navbar templates must not be undefined');
-      }
+    constructor(public readonly payload: LayoutModels.SlotContentRef) {
+      assertSlotContentRef(payload);
     }
   }
 
-  export class PopNavbarTemplate implements Action {
-    readonly type = ActionTypes.PopNavbarTemplate;
+  /** Removes the named content from its slot's stack, wherever it is in the stack. */
+  export class HideSlotContent implements Action {
+    public readonly type = ActionTypes.HideSlotContent;
 
-    constructor(public readonly payload: NavbarTemplateDirective) {
-      if (!this.payload) {
-        throw new Error('Outgoing navbar templates must not be undefined');
-      }
+    constructor(public readonly payload: LayoutModels.SlotContentRef) {
+      assertSlotContentRef(payload);
     }
   }
 
-  export type Actions = PushNavbarTemplate | PopNavbarTemplate;
+  export type Actions = ShowSlotContent | HideSlotContent;
+
+  function assertSlotContentRef(payload: LayoutModels.SlotContentRef) {
+    if (!payload || !payload.slot || !payload.name) {
+      throw new Error('Slot content actions need both a slot and a content name');
+    }
+  }
 }

@@ -4,10 +4,10 @@
     class="sidenav"
     [fixedInViewport]="true"
     [fixedTopGap]="8"
-    [attr.role]="(isHandset$ | async) ? 'dialog' : 'navigation'"
+    [attr.role]="(isHandset$ | async).matches ? 'dialog' : 'navigation'"
     [mode]="(isHandset$ | async).matches ? 'over' : 'side'"
     [opened]="!(isHandset$ | async).matches">
-    <mat-toolbar #sidenavToolbar color="primary" fxLayout="row" fxLayoutAlign="flex-start center">
+    <mat-toolbar color="primary" fxLayout="row" fxLayoutAlign="flex-start center">
       <mat-icon fxFlex="0 0 auto">menu</mat-icon>
     </mat-toolbar>
     <mat-nav-list>
@@ -17,13 +17,14 @@
       <a mat-list-item routerLink="/contacts">Contacts</a>
       <a mat-list-item routerLink="/minesweeper">Minesweeper</a>
       <a mat-list-item routerLink="/chorus-page">Chorus Video</a>
+      <a mat-list-item routerLink="/tiled-page">Tiled Page</a>
       <a mat-list-item routerLink="/">Home Page</a>
       <a mat-list-item routerLink="/gradients">Gradients</a>
       <a mat-list-item routerLink="/meta-sender">MetaSender</a>
     </mat-nav-list>
   </mat-sidenav>
-  <mat-sidenav-content [style.top.px]="navbarMargin.height + 8" [style.height]="'calc(100vh - 16px - ' + navbarMargin.height + 'px)'">
-    <div #contentToolbar class="fixed-header">
+  <mat-sidenav-content class="sidenav-content">
+    <header class="app-header">
       <mat-toolbar color="primary" fxLayout="row">
         <button
           fxFlex="0 0 auto"
@@ -36,15 +37,23 @@
         </button>
         <span fxFlex="12 1 auto">Application Title</span>
       </mat-toolbar>
-      <cai-navbar></cai-navbar>
-    </div>
-    <div id="workspace-container"> <!-- [style.min-height]="'calc(100vh - 8px - ' + navbarMargin.height + 'px)'"-->
+      <cai-slot-outlet slot="navbar"></cai-slot-outlet>
+    </header>
+    <main id="workspace-container">
       <router-outlet></router-outlet>
-    </div>
+    </main>
   </mat-sidenav-content>
 </mat-sidenav-container>
 
-<ng-template cai-navbar-template>
+<!-- A click on the backdrop asks the dialog to close; clicks inside the dialog stop at its frame. -->
+<div class="dialog-layer" *ngIf="dialogShown$ | async" (click)="dismissDialog('backdrop')">
+  <div class="dialog-frame" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
+    <cai-slot-outlet slot="dialog"></cai-slot-outlet>
+  </div>
+</div>
+
+<!-- Default navbar content, shown whenever the routed page doesn't offer its own. -->
+<ng-template caiNavbarTemplate="layout-default">
   <mat-tab-group>
     <mat-tab label="One">
       <!--<h1>Default tab content</h1>-->

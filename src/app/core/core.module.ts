@@ -22,6 +22,7 @@ import {LoggerModule, NGXLogger, NgxLoggerLevel} from 'ngx-logger';
 import {moduleImportGuard} from '../utils/module-import-guard.helper';
 // import {keycloakOptions} from '../shared/di/keycloak-di.tokens';
 import {LayoutComponent} from './layout/layout.component';
+import {SlotOutletComponent} from './layout/slot-outlet/slot-outlet.component';
 import {SharedModule} from '../shared/shared.module';
 import {CoreFeature, LayoutEffects, ToymodEffects} from './store';
 
@@ -57,7 +58,7 @@ import {CoreFeature, LayoutEffects, ToymodEffects} from './store';
     StoreModule.forFeature(CoreFeature.featureKey, CoreFeature.reducerMap, {initialState: CoreFeature.initialState}),
     EffectsModule.forFeature([LayoutEffects, ToymodEffects])
   ],
-  declarations: [LayoutComponent],
+  declarations: [LayoutComponent, SlotOutletComponent],
   providers: [
     // {
     //   provide: APP_INITIALIZER,

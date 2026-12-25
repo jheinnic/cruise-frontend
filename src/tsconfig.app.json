@@ -1,11 +1,14 @@
 {
   "extends": "../tsconfig.json",
   "compilerOptions": {
-    "outDir": "../out-tsc/app",
-    "types": []
+    "outDir": "../out-tsc/app"
   },
   "exclude": [
     "test.ts",
-    "**/*.spec.ts"
+    "**/*.spec.ts",
+    // Modal pieces copied from chorus-test: parked until the slot-based modal is enabled.
+    "app/core/store/**/modal.*",
+    "app/core/layout/modal-outlet/**",
+    "app/core/layout/page-layout/**"
   ]
 }
