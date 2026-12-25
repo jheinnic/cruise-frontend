@@ -6,7 +6,7 @@
     <input type="number" formControlName="ySize">
     </label>
     <label>Total Mine Count:
-    <input type="mineCount" formControlName="mineCount">
+    <input type="number" formControlName="mineCount">
     </label>
-  <button type="submit" [disabled]="! optionsForm.valid">Let's Play</button>
+  <button type="submit" [disabled]="! optionsForm.valid || ! (mayStartGame$ | async)">Let's Play</button>
 </form>

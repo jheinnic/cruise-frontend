@@ -1,93 +1,150 @@
-import {Component, ElementRef, Input, OnDestroy, OnInit, ViewChild} from '@angular/core';
-import {Observable, Subscription} from 'rxjs';
+import {
+  ChangeDetectionStrategy, ChangeDetectorRef, Component, Input, OnChanges, OnDestroy, OnInit, SimpleChanges
+} from '@angular/core';
+import { DomSanitizer } from '@angular/platform-browser';
+import {BehaviorSubject, combineLatest, Observable, Subscription} from 'rxjs';
 import {Store} from '@ngrx/store';
 
-import {State, allSelectors as fromStore} from '../store/reducers/minesweeper.reducer.js';
-import {SendNextMove} from '../store/actions/minesweeper.actions.js';
-import {BoardCellType, GameBoardCell, GameProgress} from '../store/models/minesweeper.models.js';
-// import * as util from 'util';
+import {allSelectors as fromStore, State} from '../store/reducers/minesweeper.reducer';
+import {gameCellClicked} from '../store/actions/minesweeper.actions';
+import {GameBoardCell} from '../store/models';
+import { distinctUntilChanged, map } from 'rxjs/operators';
+
+/** Tile image sizes, in pixels.  Cells snap to one of these so the tiles stay crisp. */
+const CELL_SCALES: ReadonlyArray<number> = [24, 32, 48, 64];
+
+/** Cell size used until the available width is first known. */
+const DEFAULT_CELL_SIZE = 48;
+
+export interface BoardSizing {
+  readonly cellSize: number;
+  readonly boardWidth: number;
+}
+
+export interface BoardViewModel {
+  readonly cells: ReadonlyArray<GameBoardCell>;
+  readonly columns: number;
+  readonly sizing: BoardSizing;
+  readonly playerHasTurn: boolean;
+}
+
+/**
+ * Picks the largest tile scale at which `columns` cells fit in `availableWidth` pixels.
+ * When none fits, falls back to the smallest scale (the board then overflows).  Until the
+ * width is known, uses DEFAULT_CELL_SIZE.
+ */
+export function chooseCellSize(availableWidth: number | undefined, columns: number): BoardSizing
+{
+  const columnCount = (columns > 0) ? columns : 1;
+  if (! (availableWidth > 0)) {
+    return { cellSize: DEFAULT_CELL_SIZE, boardWidth: DEFAULT_CELL_SIZE * columnCount };
+  }
+
+  const idealCellWidth = availableWidth / columnCount;
+  const fitting = CELL_SCALES.filter((cellScale: number) => cellScale <= idealCellWidth);
+  if (fitting.length === 0) {
+    console.warn(
+      `Smallest cell size exceeds the available width by ${CELL_SCALES[0] - idealCellWidth}px per cell`);
+    return { cellSize: CELL_SCALES[0], boardWidth: CELL_SCALES[0] * columnCount };
+  }
+
+  const cellSize = fitting[fitting.length - 1];
+  return { cellSize, boardWidth: cellSize * columnCount };
+}
 
 @Component({
   selector: 'cai-game-board',
   templateUrl: './game-board.component.html',
-  styleUrls: ['./game-board.component.css']
+  styleUrls: ['./game-board.component.css'],
+  changeDetection: ChangeDetectionStrategy.OnPush
 })
-export class GameBoardComponent implements OnInit, OnDestroy
+export class GameBoardComponent implements OnInit, OnChanges, OnDestroy
 {
-  private static readonly CELL_SCALES = [24, 32, 48, 64];
+  /** Pixels available to the board, bound in by the parent; undefined until first measured. */
+  @Input() public availableWidth: number;
 
-  public readonly gameProgress: Observable<GameProgress>;
+  // 2. Create a BehaviorSubject to hold the current width as a stream
+  private readonly availableWidth$ = new BehaviorSubject<number | undefined>(undefined);
 
-  @ViewChild('gameBoard', {read: ElementRef}) private _gameBoard: ElementRef<any>;
+  public readonly vm$: Observable<BoardViewModel>;
 
-  private readonly _sizes: Partial<{
-    xSize: number,
-    containerWidth: number,
-    containerOWidth: number,
-    idealCellWidth: number,
-    idealCellOWidth: number,
-    actualCellSize: number
-    actualBoardWidth: number;
-  }>;
+  // private columns = 1;
 
-  private storeSubscription: Subscription;
+  // private playerHasTurn = false;
 
-  constructor(private store: Store<State>)
+  // private sizing: BoardSizing = chooseCellSize(undefined, 1);
+
+  private readonly subscriptions = new Subscription();
+
+  constructor(private readonly store: Store<State>, private readonly changeDetector: ChangeDetectorRef, private readonly domSanitizer: DomSanitizer)
   {
-    this.gameProgress = this.store.select(fromStore.selectGameProgress);
-
-    this._sizes = {
-      actualCellSize: 48,
-      actualBoardWidth: 144
-    };
-
-    // Stash a one-time copy of the new-game properties that are expected to
-    // remain fixed in out lifetime.
-    // this.newGameSubscription = this.store.select(
-    //   fromStore.selectNewGameProps
-    // ).subscribe((value) => {
-    //   this.xSize = value.xSize;
-    //   this.ySize = value.ySize;
-    //   this.mineCount = value.mineCount;
-    // });
-
-    // Subscribe to the outcome state and the game state Enum on an ongoing basis
-    // to keep those UI details live.
-    // this.outcomeSubscription = this.store.select(
-    //   fromStore.selectGameProgress
-    // ).subscribe(
-    //   (value: LatestOutcome) => {
-    //     console.log('Replacing last outcome with', JSON.stringify(value));
-    //     this.latestOutcome = value;
-    //   }
-    // );
-    // this.gameStateSubscription = this.store.select(
-    //   fromStore.selectGameState
-    // ).subscribe(
-    //   (value: GameState) => {
-    //     this.gameState = value;
-    //   }
-    // );
+    // this.boardContent$ = this.store.select(fromStore.selectBoardContent);
+    this.vm$ = combineLatest(
+      store.select(fromStore.selectGameBoardCells),
+      store.select(fromStore.selectBoardColumns).pipe(distinctUntilChanged()),
+      store.select(fromStore.selectPlayerHasTurn).pipe(distinctUntilChanged()),
+      this.availableWidth$.pipe(distinctUntilChanged())
+    ).pipe(
+      map(([cells, columns, playerHasTurn, availableWidth]) => ({
+        cells,
+        columns,
+        playerHasTurn,
+        sizing: chooseCellSize(availableWidth, columns)
+      })),
+      map(
+        (vm) => ({
+          ...vm,
+          gridTemplateColumns: vm.columns
+            ? this.domSanitizer.bypassSecurityTrustStyle(
+              `repeat(${vm.columns}, ${vm.sizing.cellSize}px)`)
+            : null,
+          gridAutoRows: vm.sizing && vm.sizing.cellSize
+            ? `${vm.sizing.cellSize}px`
+            : null,
+        })
+      )
+    );
   }
 
   public ngOnInit()
   {
-    this.storeSubscription = this.gameProgress.subscribe((value: GameProgress) => {
-      this._sizes.xSize = value.xSize;
-      this.validateBoardSizing();
-    });
+    // this.subscriptions.add(
+    //   this.store.select(fromStore.selectBoardColumns).subscribe((columns: number) => {
+    //     this.columns = columns;
+    //     this.recomputeSizing();
+    //     // A manual subscription doesn't mark an OnPush component for checking by itself.
+    //     this.changeDetector.markForCheck();
+    //   })
+    // );
 
-    // this.store.select(
-    //   fromStore.selectNextTurnId
+    // this.subscriptions.add(
+    //   this.store.select(fromStore.selectPlayerHasTurn).subscribe((playerHasTurn: boolean) => {
+    //     this.playerHasTurn = playerHasTurn;
+    //   })
     // );
   }
 
-  public ngOnDestroy() {
-    this.storeSubscription.unsubscribe();
+  public ngOnChanges(changes: SimpleChanges): void {
+    if (changes.availableWidth) {
+      this.availableWidth$.next(this.availableWidth);
+    }
   }
 
-  public get cellSize(): number {
-    return this._sizes.actualCellSize;
+  // public ngOnChanges(changes: SimpleChanges)
+  // {
+  //   // A changed @Input already marks this OnPush component for checking.
+  //   if (changes.availableWidth) {
+  //     this.recomputeSizing();
+  //   }
+  // }
+
+  public ngOnDestroy()
+  {
+    // this.subscriptions.unsubscribe();
+  }
+
+  /*public get cellSize(): number {
+    return this.sizing.cellSize;
   }
 
   public get cellFlex(): string {
@@ -95,68 +152,27 @@ export class GameBoardComponent implements OnInit, OnDestroy
   }
 
   public get boardWidth(): number {
-    return this._sizes.actualBoardWidth;
-  }
+    return this.sizing.boardWidth;
+  }*/
 
-  private validateBoardSizing() {
-    if (!! this._gameBoard) {
-      const xCount = this._sizes.xSize;
-
-      this._sizes.containerWidth = this._gameBoard.nativeElement.parent.offsetWidth;
-      this._sizes.idealCellWidth = this._gameBoard.nativeElement.parent.offsetWidth / xCount;
-
-      const compatible = GameBoardComponent.CELL_SCALES.filter(
-        (cellScale: number) => cellScale <= this._sizes.idealCellWidth );
-
-      if (! compatible.length) {
-        this._sizes.actualCellSize = GameBoardComponent.CELL_SCALES[0];
-        console.warn(
-          `Smallest cell size exceeds overflow threshold by ${GameBoardComponent.CELL_SCALES[0] - this._sizes.idealCellWidth}`);
-      } else {
-        this._sizes.actualCellSize = compatible.pop();
-      }
-
-      this._sizes.actualBoardWidth = this._sizes.actualCellSize * xCount;
-      console.log(JSON.stringify(this._sizes));
-    }
-  }
-
-  public moveHere(xCell: number, yCell: number)
+  public moveHere(xCell: number, yCell: number, playerHasTurn: boolean)
   {
+    if (! playerHasTurn) {
+      return;
+    }
+
     console.log('Declaring move for x = ', xCell, 'y = ', yCell);
     this.store.dispatch(
-      new SendNextMove({ xCell, yCell })
+      gameCellClicked({ xCell, yCell })
     );
   }
 
-  // cellIcon(cellX: number, cellY: number)
-  // {
-  //   const cellIndex = this.cellIdx(cellX, cellY);
-  //   const cellValue = this.latestOutcome.boardState[cellIndex];
-  //   console.log('Revealing icon for: cellX -> ', cellX, 'cellY -> ', cellY, ' = ', cellIndex, ' -> ', cellValue);
-  public cellIcon(gameBoardCell: GameBoardCell) {
-    console.log(`Revealing ${JSON.stringify(gameBoardCell)}`);
-
-    switch(gameBoardCell.type) {
-      case BoardCellType.COVERED: {
-        return '/assets/tiles/blank.png'
-      }
-      case BoardCellType.KNOWN_SAFE:
-      case BoardCellType.LATEST_SAFE:
-      case BoardCellType.GAME_OVER_SAFE: {
-        const cellValue = gameBoardCell.adjacentBombCount;
-        
-        return `/assets/tiles/0${cellValue}.png`;
-      }
-      case BoardCellType.BOMB_MARKER: {
-        return '/assets/tiles/boom.png';
-      }
-      case BoardCellType.GAME_OVER_BOMB: {
-        return '/assets/tiles/boom.png';
-      }
-      default: {
-        return '/assets/tiles/unk.png';
-      }
-    }
+  public trackByCell(_index: number, cell: GameBoardCell): string {
+    return `${cell.xCell},${cell.yCell}`;
   }
+
+  // private recomputeSizing()
+  // {
+  //   this.sizing = chooseCellSize(this.availableWidth, this.columns);
+  // }
 }
