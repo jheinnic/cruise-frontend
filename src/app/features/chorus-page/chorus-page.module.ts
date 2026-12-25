@@ -7,10 +7,11 @@ import {SharedModule} from '../../shared/shared.module';
 import * as fromVideos from './store/videos.reducer';
 import {VideosEffects} from './store/videos.effects';
 import {PageContainerComponent} from './page-container/page-container.component';
+import {TiledPageContainerComponent} from './tiled-page-container/tiled-page-container.component';
 import {ChorusPageRoutingModule} from './chorus-page-routing.module';
 
 @NgModule({
-  declarations: [PageContainerComponent],
+  declarations: [PageContainerComponent, TiledPageContainerComponent],
   imports: [
     SharedModule,
     ChorusPageRoutingModule,
