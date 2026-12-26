@@ -1,10 +1,14 @@
 .board-options {
   display: flex;
-  flex-direction: row;
-  align-items: center;
-  justify-content: center;
+  flex-direction: column;
+  width: fit-content;
+  align-items: flex-end;
 }
 
 .board-options label {
-  flex: 1 0 auto;
+  flex: 0 0 auto;
+}
+
+.board-options button {
+  align-self: stretch;
 }
