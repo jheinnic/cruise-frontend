@@ -26,6 +26,8 @@ export interface BoardViewModel {
   readonly columns: number;
   readonly sizing: BoardSizing;
   readonly playerHasTurn: boolean;
+  readonly gameHasEnded: boolean;
+  readonly playerHasWon: boolean;
 }
 
 /**
@@ -81,25 +83,32 @@ export class GameBoardComponent implements OnChanges
       store.select(fromStore.selectGameBoardCells),
       store.select(fromStore.selectBoardColumns).pipe(distinctUntilChanged()),
       store.select(fromStore.selectPlayerHasTurn).pipe(distinctUntilChanged()),
+      store.select(fromStore.selectCurrentGameStatus).pipe(distinctUntilChanged()),
       this.availableWidth$.pipe(distinctUntilChanged())
     ).pipe(
-      map(([cells, columns, playerHasTurn, availableWidth]) => ({
-        cells,
-        columns,
-        playerHasTurn,
-        sizing: chooseCellSize(availableWidth, columns)
-      })),
       map(
-        (vm) => ({
-          ...vm,
-          gridTemplateColumns: vm.columns
-            ? this.domSanitizer.bypassSecurityTrustStyle(
-              `repeat(${vm.columns}, ${vm.sizing.cellSize}px)`)
-            : null,
-          gridAutoRows: vm.sizing && vm.sizing.cellSize
-            ? `${vm.sizing.cellSize}px`
-            : null,
-        })
+        ([cells, columns, playerHasTurn, currentStatus, availableWidth]) => {
+          if (currentStatus === CurrentGamePhase.NO_CURRENT_GAME) {
+            return false;
+          }
+
+          const sizing = chooseCellSize(availableWidth, columns);
+          return {
+            cells,
+            columns,
+            playerHasTurn,
+            gameHasEnded: (currentStatus === CurrentGamePhase.GAME_WON) || (currentStatus === CurrentGamePhase.GAME_LOST),
+            playerHasWon: currentStatus === CurrentGamePhase.GAME_WON,
+            sizing,
+            gridTemplateColumns: columns
+              ? this.domSanitizer.bypassSecurityTrustStyle(
+                `repeat(${columns}, ${sizing.cellSize}px)`)
+              : null,
+            gridAutoRows: sizing && sizing.cellSize
+              ? `${sizing.cellSize}px`
+              : null,
+          }
+        }
       )
     );
   }

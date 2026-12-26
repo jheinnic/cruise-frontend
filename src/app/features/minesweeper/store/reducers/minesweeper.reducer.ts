@@ -16,7 +16,7 @@ import {
   WaitingForGameAbortedState,
   WaitingInteractionState,
 } from '../models/minesweeper.models';
-import {BombCellCoordinates, CellCoordinates, CreateGame, isCreateGame, isSubmitMove, SafeCellCoordinates, SubmitMove} from '../models';
+import {BombCellCoordinates, CellCoordinates, CreateGame, CurrentGamePhase, isCreateGame, isSubmitMove, SafeCellCoordinates, SubmitMove} from '../models';
 import internal from 'assert';
 
 export interface State
@@ -449,7 +449,7 @@ export function reducer(state = initialState, action: MinesweeperActions): State
     // TODO: Proof check event input against model is right
     case MinesweeperActionTypes.AbortGameClicked:
     {
-      if (! isPlayerAbortGameAvailable(state, action)) {
+      if (! isAbortGameAvailable(state, action)) {
         console.warn("Not in a state to abort game");
         return state;
       }
@@ -509,6 +509,13 @@ export const selectNextGameOptions = createSelector(
 export const selectInteractionState = createSelector(
   selectMinesweeperState, (state: State) => state.interactionState
 );
+
+export const selectCurrentError = createSelector(
+  selectMinesweeperState, (state: State): ErrorIndicatingMessages | undefined => {
+    return state.currentError
+  }
+)
+
 export const selectNextTurnId = createSelector(
   selectInteractionState, (interactionState: InteractionState) => {
     if (interactionState.type === InteractionStateType.TAKING_NEXT_TURN) {
@@ -569,8 +576,9 @@ export const selectPlayerMayStartGame = createSelector(
   [selectInteractionState, selectNextGameOptions],
   function (interactionState: InteractionState, nextGameOptions: SetupOptions): interactionState is ConfiguringInteractionState
   {
-    return (interactionState.type === InteractionStateType.CONFIGURING_GAME)
-      && areBoardOptionsValid(nextGameOptions);
+    return (
+      (interactionState.type === InteractionStateType.CONFIGURING_GAME) && areBoardOptionsValid(nextGameOptions)
+    ) || (interactionState.type === InteractionStateType.OBSERVING_OUTCOME);
   }
 );
 
@@ -616,10 +624,28 @@ export const selectWaitingForServer = createSelector(
   }
 );
 
-export const selectGameInProgress = createSelector(
+export const selectCurrentGameStatus = createSelector(
   selectInteractionState,
-  function (interactionState: InteractionState): interactionState is ConfiguringInteractionState {
-    return interactionState.type !== InteractionStateType.CONFIGURING_GAME;
+  function (interactionState: InteractionState): CurrentGamePhase {
+    switch (interactionState.type) {
+      case InteractionStateType.CONFIGURING_GAME: 
+      case InteractionStateType.WAITING_FOR_GAME_STARTED: {
+        return CurrentGamePhase.NO_CURRENT_GAME;
+      }
+      case InteractionStateType.TAKING_NEXT_TURN:
+      case InteractionStateType.WAITING_FOR_TURN_OUTCOME: {
+        return CurrentGamePhase.PLAYING
+      }
+      case InteractionStateType.WAITING_FOR_GAME_ABORTED: {
+        return CurrentGamePhase.GAME_LOST;
+      }
+      case InteractionStateType.OBSERVING_OUTCOME: {
+        return interactionState.playerWon ? CurrentGamePhase.GAME_WON : CurrentGamePhase.GAME_LOST;
+      }
+      default: {
+        assertNever(interactionState);
+      }
+    }
   }
 );
 
@@ -649,8 +675,9 @@ export const allSelectors = {
   selectWaitingForGameAborted: selectWaitingForGameAborted,
   selectWaitingForServer: selectWaitingForServer,
 
-  selectGameInProgress: selectGameInProgress,
+  selectCurrentGameStatus: selectCurrentGameStatus,
   selectGameApiClientAvailable: selectGameApiClientAvailable,
+  selectCurrentError: selectCurrentError,
 };
 
 function assertNever(value: never, message = `Unhandled value: ${JSON.stringify(value)}`): never {
