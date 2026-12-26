@@ -9,9 +9,6 @@ const CELL_SIZES: ReadonlyArray<number> = [20, 30, 48];
 interface CellStyle {
   readonly color: string;
   readonly 'background-color': string;
-  readonly 'font-family': string;
-  readonly 'font-weight': number;
-  readonly 'justify-content': string;
 }
 
 export interface SelectedTile {
@@ -151,14 +148,8 @@ function randomContrastingColours(): CellStyle
     const rgbIsDark = isDark(rgb);
     if (rgbIsDark !== isDark(negated)) {
       const light = rgbIsDark ? negated : rgb;
-      // const dark = [light[0] > 127 ? 0 : 255, light[1] > 127 ? 0 : 255, light[2] > 127 ? 0 : 255]
-      return {
-        'background-color': cssColour(light),
-        'color': cssColour(forContrast(light)),
-        'font-family': 'Frutiger', // 'Museo Sans Rounded',
-        'font-weight': 500,
-        'justify-content': 'space-evenly'
-      };
+      const dark = rgbIsDark ? rgb : negated;
+      return {'background-color': cssColour(light), color: cssColour(dark)};
     }
   }
 }
@@ -176,32 +167,4 @@ function isDark(rgb: ReadonlyArray<number>): boolean
 function cssColour(rgb: ReadonlyArray<number>): string
 {
   return `rgb(${rgb[0]}, ${rgb[1]}, ${rgb[2]})`;
-}
-
-function forContrast(rgb: ReadonlyArray<number>): ReadonlyArray<number> {
-  const avg = (rgb[0] + rgb[1] + rgb[2]) / 3
-  return( [select(rgb[0], avg), select(rgb[1], avg), select(rgb[2], avg)]);
-}
-
-function select(channel: number, avg: number) {
-  let v1: number, m1: number, v2: number, m2: number;
-  if (channel > 127) {
-    v1 = 0;
-    m1 = channel - v1;
-  } else {
-    v1 = 255;
-    m1 = v1 - channel;
-  }
-
-  if (avg > 127) {
-    v2 = 0;
-    m2 = avg - v2;
-  } else {
-    v2 = 255;
-    m2 = v2 - avg;
-  }
-
-  if (m1 > m2) { return v1; }
-
-  return v2;
 }
