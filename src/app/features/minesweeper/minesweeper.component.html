@@ -10,7 +10,7 @@
       </mat-tab>
     </mat-tab-group>
   </ng-template>
-  <cai-create-game-form *ngIf="! (gameInProgress|async)"></cai-create-game-form>
+  <cai-create-game-form></cai-create-game-form>
   <cai-status-panel></cai-status-panel>
   <div class="board-area" caiObserveSize (widthChange)="boardAreaWidth = $event">
     <cai-game-board [availableWidth]="boardAreaWidth"></cai-game-board>

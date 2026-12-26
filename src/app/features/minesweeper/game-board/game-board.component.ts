@@ -7,7 +7,7 @@ import {Store} from '@ngrx/store';
 
 import {allSelectors as fromStore, State} from '../store/reducers/minesweeper.reducer';
 import {gameCellClicked} from '../store/actions/minesweeper.actions';
-import {GameBoardCell} from '../store/models';
+import {CurrentGamePhase, GameBoardCell, InteractionStateType} from '../store/models';
 import { distinctUntilChanged, map } from 'rxjs/operators';
 
 /** Tile image sizes, in pixels.  Cells snap to one of these so the tiles stay crisp. */
@@ -58,7 +58,7 @@ export function chooseCellSize(availableWidth: number | undefined, columns: numb
   styleUrls: ['./game-board.component.css'],
   changeDetection: ChangeDetectionStrategy.OnPush
 })
-export class GameBoardComponent implements OnInit, OnChanges, OnDestroy
+export class GameBoardComponent implements OnChanges
 {
   /** Pixels available to the board, bound in by the parent; undefined until first measured. */
   @Input() public availableWidth: number;
@@ -66,15 +66,13 @@ export class GameBoardComponent implements OnInit, OnChanges, OnDestroy
   // 2. Create a BehaviorSubject to hold the current width as a stream
   private readonly availableWidth$ = new BehaviorSubject<number | undefined>(undefined);
 
-  public readonly vm$: Observable<BoardViewModel>;
+  public readonly vm$: Observable<BoardViewModel | false>;
 
   // private columns = 1;
 
   // private playerHasTurn = false;
 
   // private sizing: BoardSizing = chooseCellSize(undefined, 1);
-
-  private readonly subscriptions = new Subscription();
 
   constructor(private readonly store: Store<State>, private readonly changeDetector: ChangeDetectorRef, private readonly domSanitizer: DomSanitizer)
   {
@@ -106,54 +104,11 @@ export class GameBoardComponent implements OnInit, OnChanges, OnDestroy
     );
   }
 
-  public ngOnInit()
-  {
-    // this.subscriptions.add(
-    //   this.store.select(fromStore.selectBoardColumns).subscribe((columns: number) => {
-    //     this.columns = columns;
-    //     this.recomputeSizing();
-    //     // A manual subscription doesn't mark an OnPush component for checking by itself.
-    //     this.changeDetector.markForCheck();
-    //   })
-    // );
-
-    // this.subscriptions.add(
-    //   this.store.select(fromStore.selectPlayerHasTurn).subscribe((playerHasTurn: boolean) => {
-    //     this.playerHasTurn = playerHasTurn;
-    //   })
-    // );
-  }
-
   public ngOnChanges(changes: SimpleChanges): void {
     if (changes.availableWidth) {
       this.availableWidth$.next(this.availableWidth);
     }
   }
-
-  // public ngOnChanges(changes: SimpleChanges)
-  // {
-  //   // A changed @Input already marks this OnPush component for checking.
-  //   if (changes.availableWidth) {
-  //     this.recomputeSizing();
-  //   }
-  // }
-
-  public ngOnDestroy()
-  {
-    // this.subscriptions.unsubscribe();
-  }
-
-  /*public get cellSize(): number {
-    return this.sizing.cellSize;
-  }
-
-  public get cellFlex(): string {
-    return `0 0 ${this.cellSize}px`;
-  }
-
-  public get boardWidth(): number {
-    return this.sizing.boardWidth;
-  }*/
 
   public moveHere(xCell: number, yCell: number, playerHasTurn: boolean)
   {
@@ -168,7 +123,7 @@ export class GameBoardComponent implements OnInit, OnChanges, OnDestroy
   }
 
   public trackByCell(_index: number, cell: GameBoardCell): string {
-    return `${cell.xCell},${cell.yCell}`;
+    return `${cell.xCell},${cell.yCell}::${cell.type}`;
   }
 
   // private recomputeSizing()
