@@ -93,7 +93,7 @@ function isPlayerMakeMoveAvailable(state: State, command: SubmitMove): state is 
   );
 }
 
-function isPlayerAbortGameAvailable(state: State, command: AbortGameClicked): state is TakingTurnState {
+function isAbortGameAvailable(state: State, command: AbortGameClicked): state is TakingTurnState {
   return (
     (state.interactionState.type === InteractionStateType.TAKING_NEXT_TURN) &&
     state.gameApiAvailable
@@ -130,12 +130,29 @@ function reduceCellRevelations(
   bombsRevealed: ReadonlyArray<BombCellCoordinates> = []
 ):Array<GameBoardCell>
 {
+  const sortedCellsRevealed = Array.from(cellsRevealed)
+  sortedCellsRevealed.sort( (c1, c2) => {
+    if ( c1.yCell < c2.yCell ) {
+      return -1;
+    } else if ( c2.yCell < c1.yCell ) {
+      return 1;
+    }
+
+    if (c1.xCell < c2.xCell) {
+      return -1;
+    } else if ( c2.xCell < c1.xCell ) {
+      return 1;
+    }
+
+    console.warn('Redundant repeated reveal of ', c1);
+    return 0;
+  });
   const {xSize, ySize} = nextGameOptions;
   const boardSize = xSize * ySize;
   const boardContent = new Array<GameBoardCell>(boardSize)
   let ii = 0;
   let revealedCell: SafeCellCoordinates;
-  for (revealedCell of cellsRevealed) {
+  for (revealedCell of sortedCellsRevealed) {
     const {xCell, yCell} = revealedCell;
     // An x outside the row would silently land in the next row, so check before writing.
     if ((xCell < 0) || (xCell >= xSize) || (yCell < 0) || (yCell >= ySize)) {
@@ -159,6 +176,9 @@ function reduceCellRevelations(
     }
     console.log(
       `Revealed ${util.inspect(revealedCell, true, 10, true)} at ${stateIndex}`);
+  }
+  if (cellsRevealed.length === 0) {
+    boardContent[0] = gameBoardContent[0];
   }
   ii = ii + 1;
   while (ii < boardSize) {
@@ -408,6 +428,20 @@ export function reducer(state = initialState, action: MinesweeperActions): State
           gameId,
           finalTurnId: afterTurnId,
           playerWon: playerWins,
+        }
+      };
+    }
+
+    case MinesweeperActionTypes.CloseGameClicked: {
+      if (! isCloseGameAvailable(state)) {
+        console.warn("Not in a state to abort game");
+        return state;
+      }
+
+      return {
+        ...state,
+        interactionState: {
+          type: InteractionStateType.CONFIGURING_GAME,
         }
       };
     }

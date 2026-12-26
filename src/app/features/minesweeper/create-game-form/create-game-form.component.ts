@@ -1,8 +1,8 @@
 import { Component, OnDestroy, OnInit } from '@angular/core';
 import { FormBuilder, FormGroup, Validators } from '@angular/forms';
 import { Store } from '@ngrx/store';
-import { Observable, Subscription } from 'rxjs';
-import { take } from 'rxjs/operators';
+import { combineLatest, Observable, Subscription } from 'rxjs';
+import { distinctUntilChanged, map, take } from 'rxjs/operators';
 
 import {
   beginGameClicked,
@@ -11,9 +11,15 @@ import {
 import {
   selectPlayerMayStartGame,
   selectNextGameOptions,
-  State
+  State,
+  selectCurrentGameStatus
 } from '../store/reducers/minesweeper.reducer';
 import { SetupOptions } from '../store/models/minesweeper.models';
+import { CurrentGamePhase } from '../store/models';
+
+interface CreateGameFormViewModel {
+  playerMayStart: boolean
+}
 
 @Component({
   selector: 'cai-create-game-form',
@@ -22,6 +28,8 @@ import { SetupOptions } from '../store/models/minesweeper.models';
 })
 export class CreateGameFormComponent implements OnInit, OnDestroy {
   public readonly optionsForm: FormGroup;
+
+  public readonly vm$: Observable<CreateGameFormViewModel | false>
 
   /** False while a game is in progress or waiting on the server, or the options are invalid. */
   public readonly mayStartGame$: Observable<boolean>;
@@ -34,13 +42,32 @@ export class CreateGameFormComponent implements OnInit, OnDestroy {
     private readonly formBuilder: FormBuilder,
     private readonly store: Store<State>
   ) {
-    this.mayStartGame$ = this.store.select(selectPlayerMayStartGame);
+    this.vm$ = combineLatest(
+      this.store.select(selectCurrentGameStatus).pipe(
+        distinctUntilChanged()
+      ),
+      this.store.select(selectPlayerMayStartGame).pipe(
+        distinctUntilChanged()
+      )
+    ).pipe(
+      map(
+        ([currentStatus, playerMayStart]) => {
+          if (currentStatus !== CurrentGamePhase.NO_CURRENT_GAME) {
+            return false;
+          }
+
+          return {
+            playerMayStart
+          };
+        }
+      )
+    )
     this.nextSetupOptions$ = this.store.select(selectNextGameOptions);
 
     this.optionsForm = this.formBuilder.group({
-      xSize: [3, [Validators.required, Validators.min(1)]],
-      ySize: [3, [Validators.required, Validators.min(1)]],
-      mineCount: [3, [Validators.required, Validators.min(0)]]
+      xSize: [3, [Validators.required, Validators.min(3)]],
+      ySize: [3, [Validators.required, Validators.min(3)]],
+      mineCount: [1, [Validators.required, Validators.min(1)]]
     });
   }
 

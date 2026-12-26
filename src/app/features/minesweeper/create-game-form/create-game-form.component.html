@@ -1,12 +1,14 @@
-<form class="board-options" [formGroup]="optionsForm" (ngSubmit)="beginGame()">
+<ng-container *ngIf="vm$ | async as vm">
+  <form class="board-options" [formGroup]="optionsForm" (ngSubmit)="beginGame()">
     <label>Horizontal Cell Count:
-    <input type="number" formControlName="xSize">
+      <input type="number" formControlName="xSize">
     </label>
     <label>Vertical Cell Count:
-    <input type="number" formControlName="ySize">
+      <input type="number" formControlName="ySize">
     </label>
     <label>Total Mine Count:
-    <input type="number" formControlName="mineCount">
+      <input type="number" formControlName="mineCount">
     </label>
-  <button type="submit" [disabled]="! optionsForm.valid || ! (mayStartGame$ | async)">Let's Play</button>
-</form>
+    <button type="submit" [disabled]="! (optionsForm.valid && vm.playerMayStart)">Let's Play</button>
+  </form>
+</ng-container>

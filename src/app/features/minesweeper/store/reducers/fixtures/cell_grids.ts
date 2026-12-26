@@ -1,4 +1,3 @@
-import { C, D } from "lll/@angular/cdk/keycodes";
 import { BoardCellType, CoveredCell } from "../../models";
 
 function buildForXY( xSize = 3, ySize = 5 ) {
